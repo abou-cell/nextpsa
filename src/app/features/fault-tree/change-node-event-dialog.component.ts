@@ -1,32 +1,40 @@
 import { CommonModule } from '@angular/common';
-import { Component, EventEmitter, Input, Output, signal } from '@angular/core';
-import { ChangeNodeCandidate, FaultTreeNodeData } from '../../core/models/psa.models';
+import { AfterViewInit, Component, ElementRef, EventEmitter, Input, Output, ViewChild, signal } from '@angular/core';
+import { ChangeNodeCandidate } from '../../core/models/psa.models';
+
+type RecordSummary = Pick<ChangeNodeCandidate, 'id' | 'description'>;
 
 @Component({
   selector: 'app-change-node-event-dialog',
   standalone: true,
   imports: [CommonModule],
   template: `
-    <div class="dialog-backdrop" *ngIf="node" (mousedown)="close.emit()">
-      <section class="dialog" (mousedown)="$event.stopPropagation()" role="dialog" aria-modal="true">
+    <dialog #dialog aria-labelledby="record-choice-title" (cancel)="close.emit()" (mousedown)="close.emit()">
+      <section class="dialog" (mousedown)="$event.stopPropagation()">
         <header>
           <div>
             <div class="eyebrow">Fault Tree Editor</div>
-            <h2>Change Node Event</h2>
+            <h2 id="record-choice-title">{{ mode === 'jump' ? 'Jump to parent' :
+              mode === 'transfer' ? 'Link a fault tree' : 'Change Node Event' }}</h2>
           </div>
-          <button type="button" class="close" (click)="close.emit()">×</button>
+          <button type="button" class="close" aria-label="Close" (click)="close.emit()">×</button>
         </header>
 
         <div class="body">
           <p>
-            Replace the record referenced by this fault-tree position with another
-            record of the same type. The node position and its incoming link are preserved.
+            @if (mode === 'jump') {
+              Choose the parent fault tree to open.
+            } @else if (mode === 'transfer') {
+              Choose the fault tree to open from this transfer. The current tree and its ancestors are excluded.
+            } @else {
+              Choose a replacement record. The node position and its incoming link are preserved.
+            }
           </p>
 
           <div class="current">
             <span>Current</span>
-            <strong>{{ node?.id }}</strong>
-            <small>{{ node?.description }}</small>
+            <strong>{{ current.id }}</strong>
+            <small>{{ current.description }}</small>
           </div>
 
           <table *ngIf="candidates.length; else empty">
@@ -37,6 +45,10 @@ import { ChangeNodeCandidate, FaultTreeNodeData } from '../../core/models/psa.mo
               <tr
                 *ngFor="let candidate of candidates"
                 [class.selected]="selectedId() === candidate.id"
+                tabindex="0"
+                [attr.aria-selected]="selectedId() === candidate.id"
+                (keydown.enter)="confirm(candidate.id)"
+                (keydown.space)="$event.preventDefault(); selectedId.set(candidate.id)"
                 (click)="selectedId.set(candidate.id)"
                 (dblclick)="confirm(candidate.id)">
                 <td><strong>{{ candidate.id }}</strong></td>
@@ -46,7 +58,7 @@ import { ChangeNodeCandidate, FaultTreeNodeData } from '../../core/models/psa.mo
           </table>
 
           <ng-template #empty>
-            <div class="empty">No other record of the same type is available in the current mock project.</div>
+            <div class="empty">No other eligible record is available in this project.</div>
           </ng-template>
         </div>
 
@@ -57,19 +69,15 @@ import { ChangeNodeCandidate, FaultTreeNodeData } from '../../core/models/psa.mo
             class="primary"
             [disabled]="!selectedId()"
             (click)="selectedId() && confirm(selectedId()!)">
-            OK
+            {{ mode === 'jump' ? 'Jump' : mode === 'transfer' ? 'Link' : 'OK' }}
           </button>
         </footer>
       </section>
-    </div>
+    </dialog>
   `,
   styles: [`
-    .dialog-backdrop {
-      position: fixed; inset: 0; z-index: 140;
-      display: grid; place-items: center;
-      background: rgba(7, 22, 40, .48);
-      padding: 28px;
-    }
+    dialog { border: 0; border-radius: 8px; padding: 0; color: var(--nps-text); }
+    dialog::backdrop { background: rgba(7, 22, 40, .48); }
     .dialog {
       width: min(650px, 92vw);
       max-height: min(620px, 84vh);
@@ -125,13 +133,19 @@ import { ChangeNodeCandidate, FaultTreeNodeData } from '../../core/models/psa.mo
     footer button:disabled { opacity: .45; cursor: default; }
   `]
 })
-export class ChangeNodeEventDialogComponent {
-  @Input() node: FaultTreeNodeData | null = null;
-  @Input() candidates: ChangeNodeCandidate[] = [];
+export class ChangeNodeEventDialogComponent implements AfterViewInit {
+  @ViewChild('dialog') dialog!: ElementRef<HTMLDialogElement>;
+  @Input({ required: true }) mode!: 'change' | 'transfer' | 'jump';
+  @Input({ required: true }) current!: RecordSummary;
+  @Input() candidates: RecordSummary[] = [];
   @Output() readonly close = new EventEmitter<void>();
   @Output() readonly apply = new EventEmitter<string>();
 
   readonly selectedId = signal<string | null>(null);
+
+  ngAfterViewInit(): void {
+    this.dialog.nativeElement.showModal();
+  }
 
   confirm(id: string): void {
     this.apply.emit(id);

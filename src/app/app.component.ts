@@ -80,7 +80,9 @@ interface NavGroup {
           <section *ngFor="let group of navigation">
             <h2>{{ group.label }}</h2>
             <a *ngFor="let item of group.items"
-              [routerLink]="item.route"
+              [routerLink]="item.label === 'Fault Tree'
+                ? ['/model/fault-tree', faultTreeWorkspaces.activeWorkspace().faultTreeId]
+                : item.route"
               routerLinkActive="active"
               (dblclick)="onNavDoubleClick($event, item)">
               <span class="nav-icon">{{ item.icon }}</span>
@@ -184,7 +186,7 @@ export class AppComponent {
 
   constructor(
     private readonly router: Router,
-    private readonly faultTreeWorkspaces: FaultTreeWorkspaceService
+    protected readonly faultTreeWorkspaces: FaultTreeWorkspaceService
   ) {}
 
   selectLanguage(language: 'EN' | 'FR' | 'CH' | 'AR'): void {
