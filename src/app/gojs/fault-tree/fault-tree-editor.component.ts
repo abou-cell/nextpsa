@@ -21,12 +21,14 @@ import {
   GateType
 } from '../../core/models/psa.models';
 import {
+  FT_BRANCH_LINE,
+  FT_RECORD_TEXT,
   gateCaption,
   gateGeometry,
   hasOutputNegationBubble,
   HOUSE_EVENT_GEOMETRY,
   isKofNGate,
-  TRANSFER_GEOMETRY
+  transferSymbol
 } from './fault-tree-symbols';
 
 /**
@@ -1294,8 +1296,7 @@ export class FaultTreeEditorComponent implements AfterViewInit, OnChanges, OnDes
           $(go.TextBlock, {
             row: 0,
             margin: new go.Margin(3, 4, 2, 4),
-            font: '10px Inter, "Segoe UI", sans-serif',
-            stroke: '#111111',
+            ...FT_RECORD_TEXT,
             textAlign: 'left',
             verticalAlignment: go.Spot.Top,
             wrap: go.Wrap.Fit,
@@ -1312,8 +1313,7 @@ export class FaultTreeEditorComponent implements AfterViewInit, OnChanges, OnDes
           $(go.TextBlock, {
             row: 1,
             margin: new go.Margin(2, 3, 1, 3),
-            font: '10px Inter, "Segoe UI", sans-serif',
-            stroke: '#111111',
+            ...FT_RECORD_TEXT,
             textAlign: 'center',
             verticalAlignment: go.Spot.Center
           }, new go.Binding('text', 'id'))
@@ -1450,17 +1450,7 @@ export class FaultTreeEditorComponent implements AfterViewInit, OnChanges, OnDes
         tagFillBinding()
       );
 
-    const transferArtwork = () =>
-      $(go.Shape, {
-          geometryString: TRANSFER_GEOMETRY,
-          desiredSize: new go.Size(26, 26),
-          stretch: go.Stretch.Fill,
-          fill: '#ffffff',
-          stroke: '#111111',
-          strokeWidth: 1.2
-        },
-        tagFillBinding()
-      );
+    const transferArtwork = () => transferSymbol().bind(tagFillBinding());
 
     const baseNodeProperties: Partial<go.Node> = {
       selectionAdorned: true,
@@ -1803,10 +1793,7 @@ export class FaultTreeEditorComponent implements AfterViewInit, OnChanges, OnDes
             }
           }
         },
-        $(go.Shape, {
-          stroke: '#111111',
-          strokeWidth: 1.05
-        })
+        $(go.Shape, FT_BRANCH_LINE)
       );
 
     diagram.addDiagramListener(

@@ -49,7 +49,7 @@ retargets an existing occurrence while keeping its input link. These changes
 use the same in-memory project as the other FT edits and last until reload.
 
 Double-click the transfer box or symbol to open the child in the active workspace.
-The red triangle next to the top gate returns to the first direct parent in project
+The triangle next to the top gate returns to the first direct parent in project
 table order. Right-click that triangle or the top gate and choose **Jump** to
 select another parent. A single parent opens immediately. The return marker is
 a GoJS Part with no model node, port or logical input.
