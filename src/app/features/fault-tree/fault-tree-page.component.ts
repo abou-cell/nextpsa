@@ -1,13 +1,20 @@
 import { CommonModule } from '@angular/common';
-import { Component, HostListener, ViewChild, computed, effect, signal } from '@angular/core';
-import { Router } from '@angular/router';
+import { Component, ElementRef, HostListener, ViewChild, computed, effect, signal, untracked } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { FaultTreeTransfers } from '../../core/models/fault-tree-transfers';
+import { ActivatedRoute, Router } from '@angular/router';
 import { BasicEventRecord, FaultTreeModel, FaultTreeNodeData, GateRecord } from '../../core/models/psa.models';
 import { MockPsaRepository } from '../../core/data/mock-psa.repository';
-import { FaultTreeEditorComponent } from '../../gojs/fault-tree/fault-tree-editor.component';
+import { FaultTreeEditorComponent, TransferPlacement } from '../../gojs/fault-tree/fault-tree-editor.component';
 import { GateRecordDialogComponent } from './gate-record-dialog.component';
 import { BasicEventRecordDialogComponent } from '../data/basic-event-record-dialog.component';
 import { ChangeNodeEventDialogComponent } from './change-node-event-dialog.component';
 import { FaultTreeWorkspaceService } from './fault-tree-workspace.service';
+
+type RecordChoice =
+  | { mode: 'change'; node: FaultTreeNodeData }
+  | { mode: 'transfer'; placement: TransferPlacement }
+  | { mode: 'jump' };
 
 @Component({
   selector: 'app-fault-tree-page',
@@ -69,6 +76,9 @@ import { FaultTreeWorkspaceService } from './fault-tree-workspace.service';
           <app-fault-tree-editor
             #faultTreeEditor
             [model]="repository.faultTree()"
+            [transfers]="transfers()"
+            (parentJump)="jumpToParent($event)"
+            (transferRequested)="choice.set({ mode: 'transfer', placement: $event })"
             (selectedNodeChange)="onSelection($event)"
             (recordOpen)="openRecord($event)"
             (changeNodeEvent)="openChangeNode($event)"
@@ -161,7 +171,7 @@ import { FaultTreeWorkspaceService } from './fault-tree-workspace.service';
         <section class="fault-tree-browser-panel">
           <div class="ft-table-wrap">
             <table
-              class="ft-table"
+              #treeTable class="ft-table"
               aria-label="Fault Trees in project"
               [style.min-width.px]="tableMinWidth()">
               <colgroup>
@@ -267,12 +277,15 @@ import { FaultTreeWorkspaceService } from './fault-tree-workspace.service';
       (save)="saveBasicEvent($event)">
     </app-basic-event-record-dialog>
 
-    <app-change-node-event-dialog
-      [node]="changeNodeTarget()"
-      [candidates]="changeNodeCandidates()"
-      (close)="closeChangeNode()"
-      (apply)="applyChangeNode($event)">
-    </app-change-node-event-dialog>
+    @if (choice(); as request) {
+      <app-change-node-event-dialog
+        [mode]="request.mode"
+        [current]="request.mode === 'change' ? request.node : repository.faultTree()"
+        [candidates]="choiceCandidates()"
+        (close)="choice.set(null)"
+        (apply)="applyChoice($event)">
+      </app-change-node-event-dialog>
+    }
   `,
   styles: [`
     :host { display: block; height: 100%; min-height: 0; }
@@ -317,7 +330,7 @@ import { FaultTreeWorkspaceService } from './fault-tree-workspace.service';
     .row-resizer { position: absolute; left: 0; right: 0; bottom: -4px; z-index: 5; height: 8px; cursor: row-resize; touch-action: none; }
     .row-resizer::after { content: ''; position: absolute; left: 0; right: 0; top: 3px; height: 1px; background: transparent; }
     .row-resizer:hover::after { background: var(--nps-blue); }
-    .ft-table tbody tr { cursor: pointer; background: #fff; }
+    .ft-table tbody tr { cursor: pointer; background: #fff; scroll-margin-top: 26px; }
     .ft-table tbody tr:hover { background: #f6f9fd; }
     .ft-table tbody tr.selected { outline: 1px solid #93c5fd; outline-offset: -1px; box-shadow: inset 3px 0 0 var(--nps-blue); background-image: linear-gradient(rgba(219,234,254,.42), rgba(219,234,254,.42)); }
     .ft-table tbody tr.selected .ft-id { color: var(--nps-blue); font-weight: 800; }
@@ -443,6 +456,7 @@ import { FaultTreeWorkspaceService } from './fault-tree-workspace.service';
 })
 export class FaultTreePageComponent {
   @ViewChild('faultTreeEditor') private faultTreeEditor?: FaultTreeEditorComponent;
+  @ViewChild('treeTable') private treeTable?: ElementRef<HTMLTableElement>;
 
   readonly browserHeight = signal(178);
   readonly draggingWorkspaceId = signal<number | null>(null);
@@ -485,7 +499,8 @@ export class FaultTreePageComponent {
   private rowResizeStartY = 0;
   private rowResizeStartHeight = 23;
 
-  readonly projectFaultTrees = computed(() => this.repository.faultTrees().slice(0, 3));
+  readonly projectFaultTrees = computed(() => this.repository.faultTrees());
+  readonly transfers = computed(() => new FaultTreeTransfers(this.projectFaultTrees(), this.repository.faultTree()));
   readonly taggedFaultTreeCount = computed(() =>
     this.projectFaultTrees().filter((tree) => !!tree.tagColor).length
   );
@@ -495,7 +510,7 @@ export class FaultTreePageComponent {
   readonly selectedNode = signal<FaultTreeNodeData | null>(null);
   readonly openGate = signal<GateRecord | null>(null);
   readonly openBasicEvent = signal<BasicEventRecord | null>(null);
-  readonly changeNodeTarget = signal<FaultTreeNodeData | null>(null);
+  readonly choice = signal<RecordChoice | null>(null);
 
   readonly selectedDirectInputs = computed(() => this.directInputsFor(this.selectedNode()?.id));
   readonly selectedBasicEvents = computed(() => {
@@ -511,20 +526,48 @@ export class FaultTreePageComponent {
     return gate ? this.repository.childBasicEvents(gate.id) : [];
   });
 
-  readonly changeNodeCandidates = computed(() =>
-    this.repository.replacementCandidates(this.changeNodeTarget())
-  );
+  readonly choiceCandidates = computed(() => {
+    const request = this.choice();
+    if (!request) return [];
+    if (request.mode === 'change' && request.node.category !== 'TRANSFER') {
+      return this.repository.replacementCandidates(request.node);
+    }
+    const graph = this.transfers();
+    const trees = request.mode === 'jump' ? graph.parents : graph.destinations;
+    const previous = request.mode === 'change' ? graph.resolve(request.node) : undefined;
+    return trees.filter(tree => tree !== previous);
+  });
 
   constructor(
     readonly repository: MockPsaRepository,
     readonly workspaceService: FaultTreeWorkspaceService,
-    private readonly router: Router
+    private readonly router: Router,
+    private readonly route: ActivatedRoute
   ) {
+    // Keep links, browser history and detached workspaces on the same FT.
+    route.paramMap.pipe(takeUntilDestroyed()).subscribe(params => {
+      const id = params.get('id');
+      if (id && id !== this.workspaceService.activeWorkspace()?.faultTreeId &&
+          this.projectFaultTrees().some(tree => tree.id === id)) {
+        this.workspaceService.setActiveFaultTree(id);
+      }
+    });
     effect(() => {
       const workspace = this.workspaceService.activeWorkspace();
       if (!workspace) return;
-      this.repository.selectFaultTree(workspace.faultTreeId);
+      const id = workspace.faultTreeId;
+      untracked(() => this.repository.selectFaultTree(id));
+      this.selectedTableTreeId.set(id);
+      this.selectedTableTreeIds.set([id]);
       this.selectedNode.set(null);
+      this.openGate.set(null);
+      this.openBasicEvent.set(null);
+      this.choice.set(null);
+      if (this.route.snapshot.paramMap.get('id') !== id) {
+        void this.router.navigate(['..', id], { relativeTo: this.route });
+      }
+      requestAnimationFrame(() => this.treeTable?.nativeElement.querySelector('tbody tr.selected')
+        ?.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
     });
   }
 
@@ -878,7 +921,7 @@ export class FaultTreePageComponent {
 
   @HostListener('window:keydown', ['$event'])
   onTableTagShortcut(event: KeyboardEvent): void {
-    if (!event.altKey || event.key.toLowerCase() !== 't') return;
+    if (this.choice() || !event.altKey || event.key.toLowerCase() !== 't') return;
     if (this.selectedNode()) return;
 
     const selectedIds = this.selectedTableTreeIds();
@@ -907,21 +950,11 @@ export class FaultTreePageComponent {
 
   activateWorkspace(id: number): void {
     this.workspaceService.activateWorkspace(id);
-    const workspace = this.workspaceService.activeWorkspace();
-    if (workspace) this.repository.selectFaultTree(workspace.faultTreeId);
-    this.selectedNode.set(null);
-    this.selectedTableTreeId.set(null);
-    this.selectedTableTreeIds.set([]);
   }
 
   closeWorkspace(event: MouseEvent, id: number): void {
     event.stopPropagation();
     this.workspaceService.closeWorkspace(id);
-    const workspace = this.workspaceService.activeWorkspace();
-    if (workspace) this.repository.selectFaultTree(workspace.faultTreeId);
-    this.selectedNode.set(null);
-    this.selectedTableTreeId.set(null);
-    this.selectedTableTreeIds.set([]);
   }
 
   selectFaultTree(tree: FaultTreeModel, event?: MouseEvent): void {
@@ -941,18 +974,27 @@ export class FaultTreePageComponent {
       return;
     }
 
-    this.selectedTableTreeIds.set([tree.id]);
-    this.selectedTableTreeId.set(tree.id);
     this.workspaceService.setActiveFaultTree(tree.id);
-    this.repository.selectFaultTree(tree.id);
-    this.selectedNode.set(null);
   }
 
   onSelection(node: FaultTreeNodeData | null): void {
     this.selectedNode.set(node);
   }
 
+  jumpToParent(mode: 'first' | 'choose'): void {
+    const parents = this.transfers().parents;
+    if (!parents.length) return;
+    if (mode === 'first' || parents.length === 1) this.selectFaultTree(parents[0]);
+    else this.choice.set({ mode: 'jump' });
+  }
+
   openRecord(node: FaultTreeNodeData): void {
+    if (node.category === 'TRANSFER') {
+      const target = this.transfers().resolve(node);
+      if (target && target !== this.repository.faultTree()) this.selectFaultTree(target);
+      else this.openChangeNode(node);
+      return;
+    }
     if (node.recordType === 'GAT') {
       this.openGate.set(this.repository.gateRecord(node.id) ?? null);
       return;
@@ -976,18 +1018,22 @@ export class FaultTreePageComponent {
   }
 
   openChangeNode(node: FaultTreeNodeData): void {
-    this.changeNodeTarget.set(node);
+    this.choice.set({ mode: 'change', node });
   }
 
-  closeChangeNode(): void {
-    this.changeNodeTarget.set(null);
-  }
-
-  applyChangeNode(replacementId: string): void {
-    const target = this.changeNodeTarget();
-    if (!target) return;
-    this.repository.changeFaultTreeNodeReference(target.key, replacementId);
-    this.changeNodeTarget.set(null);
+  applyChoice(id: string): void {
+    const request = this.choice();
+    if (!request || !this.choiceCandidates().some(candidate => candidate.id === id)) return;
+    this.choice.set(null);
+    if (request.mode === 'change' && request.node.category !== 'TRANSFER') {
+      this.repository.changeFaultTreeNodeReference(request.node.key, id);
+      return;
+    }
+    const tree = this.projectFaultTrees().find(item => item.id === id);
+    if (!tree) return;
+    if (request.mode === 'jump') this.selectFaultTree(tree);
+    else if (request.mode === 'transfer') this.faultTreeEditor?.addTransfer(request.placement, tree);
+    else this.faultTreeEditor?.changeTransfer(request.node.key, tree);
   }
 
   private directInputsFor(parentId: string | undefined): FaultTreeNodeData[] {

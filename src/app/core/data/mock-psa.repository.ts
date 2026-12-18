@@ -123,7 +123,6 @@ export class MockPsaRepository {
 
   readonly validationIssues = signal<ValidationIssue[]>([
     { id: 'FT-002', severity: 'ERROR', recordId: 'MAKEUP-03', message: 'Basic event is missing an uncertainty definition.', location: 'PTR-LOPC' },
-    { id: 'FT-017', severity: 'WARNING', recordId: 'XFR-AUX', message: 'Transferred fault tree is not loaded in the mock repository.', location: 'PTR-LOPC' },
     { id: 'FT-021', severity: 'INFO', recordId: 'HE-MAINT', message: 'House event is FALSE in the active configuration.', location: 'PTR-LOPC' }
   ]);
 
@@ -183,7 +182,7 @@ export class MockPsaRepository {
         }));
     }
 
-    if (node.category === 'HOUSE_EVENT' || node.category === 'TRANSFER') {
+    if (node.category === 'HOUSE_EVENT') {
       const seen = new Set<string>();
       return this.faultTree().nodes
         .filter((candidate) =>
@@ -226,7 +225,7 @@ export class MockPsaRepository {
             reliabilityModel: event.reliabilityModel,
             symbol: event.symbol
           };
-        } else if (current.category === 'HOUSE_EVENT' || current.category === 'TRANSFER') {
+        } else if (current.category === 'HOUSE_EVENT') {
           const candidate = model.nodes.find(
             (node) => node.category === current.category && node.id === replacementId
           );

@@ -12,6 +12,8 @@ import {
   ViewChild
 } from '@angular/core';
 import * as go from 'gojs';
+import { FaultTreeTransfers } from '../../core/models/fault-tree-transfers';
+import { parentTransfer } from './parent-transfer';
 import {
   FaultTreeLinkData,
   FaultTreeModel,
@@ -40,6 +42,11 @@ import {
  * desktop Fault Tree editor instead of generic per-link orthogonal routing.
  */
 type FaultTreeLayoutMode = 'LEFT' | 'CENTERED';
+
+export interface TransferPlacement {
+  parentKey: string | null;
+  position?: { x: number; y: number };
+}
 
 interface FaultTreeClipboardSnapshot {
   nodes: FaultTreeNodeData[];
@@ -983,6 +990,9 @@ export class FaultTreeEditorComponent implements AfterViewInit, OnChanges, OnDes
   @ViewChild('paletteDiv', { static: true }) private paletteDiv!: ElementRef<HTMLDivElement>;
 
   @Input({ required: true }) model!: FaultTreeModel;
+  @Input({ required: true }) transfers!: FaultTreeTransfers;
+  @Output() readonly parentJump = new EventEmitter<'first' | 'choose'>();
+  @Output() readonly transferRequested = new EventEmitter<TransferPlacement>();
   @Output() readonly selectedNodeChange = new EventEmitter<FaultTreeNodeData | null>();
   @Output() readonly recordOpen = new EventEmitter<FaultTreeNodeData>();
   @Output() readonly changeNodeEvent = new EventEmitter<FaultTreeNodeData>();
@@ -990,6 +1000,8 @@ export class FaultTreeEditorComponent implements AfterViewInit, OnChanges, OnDes
   @Output() readonly propertiesRequested = new EventEmitter<void>();
 
   private diagram?: go.Diagram;
+  private parentMarker?: go.Part;
+  private firstClickNode?: go.Node;
   private palette?: go.Palette;
   private insertionSerial = 0;
   private faultTreeClipboard: FaultTreeClipboardSnapshot | null = null;
@@ -1017,7 +1029,9 @@ export class FaultTreeEditorComponent implements AfterViewInit, OnChanges, OnDes
   }
 
   ngOnChanges(changes: SimpleChanges): void {
-    if (changes['model'] && this.diagram) this.applyModel();
+    if (!this.diagram) return;
+    if (changes['model']) this.applyModel();
+    else if (changes['transfers']) this.updateParentMarker();
   }
 
   ngOnDestroy(): void {
@@ -1483,11 +1497,16 @@ export class FaultTreeEditorComponent implements AfterViewInit, OnChanges, OnDes
           }
         });
       },
-      click: (_event, node) => {
+      click: (event, node) => {
+        if (event.clickCount === 1) this.firstClickNode = node as go.Node;
         this.tryAttachExistingNodeToSelectedBranch(node as go.Node);
       },
       doubleClick: (_event, node) => {
-        this.zone.run(() => this.recordOpen.emit((node as go.Node).data as FaultTreeNodeData));
+        // A single click on the return marker can already have opened a new
+        // tree. The second click must never open the record now under the mouse.
+        if (this.firstClickNode !== node) return;
+        const data = (node as go.Node).data as FaultTreeNodeData;
+        this.zone.run(() => this.recordOpen.emit(data));
       }
     };
 
@@ -1567,7 +1586,7 @@ export class FaultTreeEditorComponent implements AfterViewInit, OnChanges, OnDes
         )
       );
 
-    const gateContextMenu = () =>
+    const gateContextMenu = (topEvent: boolean) =>
       $('ContextMenu',
         menuButton('Edit Event...', 'EDIT'),
         menuButton('Change node Event...', 'CHANGE_NODE', false),
@@ -1580,7 +1599,9 @@ export class FaultTreeEditorComponent implements AfterViewInit, OnChanges, OnDes
         menuSeparator(),
         menuButton('Break into Transfer...', 'BREAK_TRANSFER'),
         menuButton('Join transfer', 'JOIN_TRANSFER', false),
-        menuButton('Jump', 'JUMP', false),
+        menuButton('Jump', 'JUMP', topEvent)
+          .bind('isEnabled', '', () => topEvent && this.transfers.parents.length > 0)
+          .bind('opacity', '', () => topEvent && this.transfers.parents.length ? 1 : 0.42),
         menuButton('Jump to IE/FE', 'JUMP_IEFE', false),
         menuButton('Open Transfer branch', 'OPEN_TRANSFER_BRANCH', false),
         menuButton('Open CCF Group', 'OPEN_CCF_GROUP', false),
@@ -1644,7 +1665,7 @@ export class FaultTreeEditorComponent implements AfterViewInit, OnChanges, OnDes
         baseNodeProperties,
         {
           selectionObjectName: 'LABEL',
-          contextMenu: gateContextMenu(),
+          contextMenu: gateContextMenu(topEvent),
           movable: !topEvent,
           copyable: !topEvent,
           deletable: !topEvent,
@@ -1661,18 +1682,20 @@ export class FaultTreeEditorComponent implements AfterViewInit, OnChanges, OnDes
       );
 
     const makeTerminalNodeTemplate = (
-      artwork: go.GraphObject
+      artwork: go.GraphObject,
+      transfer = false
     ) =>
       $(go.Node, 'Spot',
         baseNodeProperties,
         {
           selectionObjectName: 'LABEL',
-          contextMenu: terminalContextMenu(artwork instanceof go.Shape && artwork.geometryString === TRANSFER_GEOMETRY)
+          contextMenu: terminalContextMenu(transfer),
+          cursor: transfer ? 'pointer' : 'move'
         },
         $(go.Panel, 'Vertical',
           labelPanel('#ffffff', '#111111'),
           $(go.Panel, 'Spot',
-            { width: 34, height: 32 },
+            { width: 34, height: 32, background: transfer ? 'transparent' : null },
             artwork
           )
         ),
@@ -1766,7 +1789,7 @@ export class FaultTreeEditorComponent implements AfterViewInit, OnChanges, OnDes
     diagram.nodeTemplateMap.add('BASIC_EVENT_CIRCLE', makeTerminalNodeTemplate(basicCircleArtwork()));
     diagram.nodeTemplateMap.add('BASIC_EVENT_DIAMOND', makeTerminalNodeTemplate(diamondArtwork()));
     diagram.nodeTemplateMap.add('HOUSE_EVENT', makeTerminalNodeTemplate(houseArtwork()));
-    diagram.nodeTemplateMap.add('TRANSFER', makeTerminalNodeTemplate(transferArtwork()));
+    diagram.nodeTemplateMap.add('TRANSFER', makeTerminalNodeTemplate(transferArtwork(), true));
     diagram.nodeTemplateMap.add('EXCHANGE_EVENT', makeTerminalNodeTemplate(transferArtwork()));
 
     diagram.linkTemplate =
@@ -1796,7 +1819,31 @@ export class FaultTreeEditorComponent implements AfterViewInit, OnChanges, OnDes
       this.finalizeMagneticPlacement(diagram);
     });
 
+    diagram.addDiagramListener('LayoutCompleted', () => this.positionParentMarker());
+    // GoJS handles Delete and undo/redo itself. Mirror those edits before another
+    // tree reads the transfer graph, just as for our explicit insertion commands.
+    diagram.addDiagramListener('SelectionDeleted', () => this.syncDiagramData());
+    diagram.addModelChangedListener(event => {
+      if (event.isTransactionFinished &&
+          (event.propertyName === 'FinishedUndo' || event.propertyName === 'FinishedRedo')) {
+        this.syncDiagramData();
+      }
+    });
+
     diagram.addDiagramListener('ExternalObjectsDropped', () => {
+      const transfer = diagram.selection.first();
+      if (transfer instanceof go.Node && transfer.data.category === 'TRANSFER') {
+        const parent = this.findNearestValidTargetParent(diagram, diagram.lastInput.documentPoint, [transfer]);
+        const placement: TransferPlacement = {
+          parentKey: parent ? String(parent.key) : null,
+          position: { x: transfer.position.x, y: transfer.position.y }
+        };
+        // Roll back the temporary palette copy. Only a confirmed choice is an edit.
+        diagram.toolManager.draggingTool.transactionResult = null;
+        this.zone.run(() => this.transferRequested.emit(placement));
+        return;
+      }
+
       const droppedNodes = this.normalizeExternalPaletteDrop(diagram);
       this.autoConnectDroppedNodes(diagram, droppedNodes);
       this.finalizeMagneticPlacement(diagram);
@@ -1853,6 +1900,7 @@ export class FaultTreeEditorComponent implements AfterViewInit, OnChanges, OnDes
         {
           width: 56,
           height: 40,
+          background: 'transparent',
           selectionAdorned: true,
           cursor: 'pointer',
           locationSpot: go.Spot.Center,
@@ -2396,7 +2444,7 @@ export class FaultTreeEditorComponent implements AfterViewInit, OnChanges, OnDes
 
     for (const root of roots) {
       if (root === targetParent) return false;
-      if (this.nodeCanReach(root, targetParent)) return false;
+      if (this.nodeCanReach(root, targetParent) || !this.canAttachTransfers(root)) return false;
     }
 
     const graphModel = diagram.model as go.GraphLinksModel;
@@ -2577,7 +2625,7 @@ export class FaultTreeEditorComponent implements AfterViewInit, OnChanges, OnDes
     }
 
     // Prevent accidental cycles when a free Gate already owns descendants.
-    if (this.nodeCanReach(node, parent)) {
+    if (this.nodeCanReach(node, parent) || !this.canAttachTransfers(node)) {
       this.clearBranchAttachment();
       return;
     }
@@ -2626,6 +2674,13 @@ export class FaultTreeEditorComponent implements AfterViewInit, OnChanges, OnDes
 
     const refreshed = diagram.findNodeForKey(node.key);
     if (refreshed) diagram.select(refreshed);
+  }
+
+  private canAttachTransfers(root: go.Node): boolean {
+    // While a branch was detached its destination may have become an ancestor.
+    return !root.findTreeParts().any(part =>
+      part instanceof go.Node && !this.transfers.canAttach(part.data)
+    );
   }
 
   private nodeCanReach(start: go.Node, target: go.Node): boolean {
@@ -2833,46 +2888,88 @@ export class FaultTreeEditorComponent implements AfterViewInit, OnChanges, OnDes
       return;
     }
 
-    const serial = ++this.insertionSerial;
+    if (paletteData.category === 'TRANSFER') {
+      this.zone.run(() => this.transferRequested.emit({ parentKey: String(parent.key) }));
+      return;
+    }
+
+    this.addPaletteNode(diagram, paletteData, parent);
+  }
+
+  addTransfer(placement: TransferPlacement, target: FaultTreeModel): void {
+    const diagram = this.diagram;
+    if (!diagram || !this.transfers.destinations.includes(target)) return;
+    const parent = placement.parentKey === null ? null : diagram.findNodeForKey(placement.parentKey);
+    if (!parent && !placement.position) return;
+    this.addPaletteNode(diagram, {
+      category: 'TRANSFER', recordType: 'FTR', state: 'NORMAL',
+      key: '', id: target.id, description: target.description,
+      manualX: parent ? undefined : placement.position?.x,
+      manualY: parent ? undefined : placement.position?.y
+    }, parent);
+  }
+
+  changeTransfer(key: string, target: FaultTreeModel): void {
+    const diagram = this.diagram;
+    const node = diagram?.findNodeForKey(key);
+    if (!diagram || node?.data.category !== 'TRANSFER' || !this.transfers.destinations.includes(target)) return;
+    diagram.model.commit(model => {
+      model.setDataProperty(node.data, 'id', target.id);
+      model.setDataProperty(node.data, 'description', target.description);
+    }, 'Change transfer destination');
+    this.syncDiagramData();
+    this.selectedNodeChange.emit(node.data);
+  }
+
+  private addPaletteNode(
+    diagram: go.Diagram,
+    paletteData: FaultTreeNodeData,
+    parent: go.Node | null
+  ): void {
     const prefix = this.paletteNodePrefix(paletteData);
-    const serialText = String(serial).padStart(3, '0');
-    const nodeKey = `FTNODE-NEW-${prefix}-${serialText}`;
+    let serialText: string;
+    let nodeKey: string;
+    do {
+      serialText = String(++this.insertionSerial).padStart(3, '0');
+      nodeKey = `FTNODE-NEW-${prefix}-${serialText}`;
+    } while (diagram.model.findNodeDataForKey(nodeKey));
     const nodeId = `NEW-${prefix}-${serialText}`;
 
     const child: FaultTreeNodeData = {
       ...paletteData,
       key: nodeKey,
-      id: nodeId,
-      description: `New ${paletteData.id}`,
+      id: paletteData.category === 'TRANSFER' ? paletteData.id : nodeId,
+      description: paletteData.category === 'TRANSFER' ? paletteData.description : `New ${paletteData.id}`,
+      siblingOrder: parent?.findLinksOutOf().count,
       templateCategory: this.resolveTemplateCategory(paletteData)
     };
 
-    const linkData = {
+    const linkData = parent ? {
       key: `AUTO-${String(parent.key)}-${nodeKey}`,
       from: String(parent.key),
       to: nodeKey,
       fromPort: 'OUT' as const,
       toPort: 'IN' as const,
       negated: false
-    };
+    } : null;
 
     const graphModel = diagram.model as go.GraphLinksModel;
 
     diagram.startTransaction('Add fault-tree child from palette');
     graphModel.addNodeData(child);
-    graphModel.addLinkData(linkData);
+    if (linkData) graphModel.addLinkData(linkData);
+    // Keep insertion and layout in one undo step.
+    diagram.layoutDiagram(true);
     diagram.commitTransaction('Add fault-tree child from palette');
 
     // Keep the in-memory Angular model aligned with the GoJS model so another
     // editor refresh does not discard the newly inserted child.
     this.model.nodes.push({ ...child });
-    this.model.links.push({ ...linkData });
-
-    diagram.layoutDiagram(true);
+    if (linkData) this.model.links.push({ ...linkData });
 
     // Keep the logical father selected so the user can add several children
     // by clicking multiple palette symbols in succession.
-    const refreshedParent = diagram.findNodeForKey(parent.key);
+    const refreshedParent = parent && diagram.findNodeForKey(parent.key);
     if (refreshedParent) {
       diagram.select(refreshedParent);
       const refreshedData = refreshedParent.data as FaultTreeNodeData;
@@ -3053,6 +3150,8 @@ export class FaultTreeEditorComponent implements AfterViewInit, OnChanges, OnDes
   ): boolean {
     const snapshot = this.faultTreeClipboard;
     if (!snapshot?.nodes.length) return false;
+    // A cross-tree paste must respect the same cycle rule as a new transfer.
+    if (snapshot.nodes.some(node => !this.transfers.canAttach(node))) return true;
 
     const graphModel = diagram.model as go.GraphLinksModel;
 
@@ -3227,6 +3326,15 @@ export class FaultTreeEditorComponent implements AfterViewInit, OnChanges, OnDes
     }
 
     switch (action) {
+      case 'JUMP':
+      case 'OPEN_TRANSFER_BRANCH':
+        if (node.data.category === 'TOP_EVENT') {
+          this.zone.run(() => this.parentJump.emit('choose'));
+        } else if (node.data.category === 'TRANSFER') {
+          this.zone.run(() => this.recordOpen.emit(node.data));
+        }
+        return;
+
       case 'EDIT':
         this.zone.run(() => this.recordOpen.emit(node.data as FaultTreeNodeData));
         return;
@@ -3512,9 +3620,40 @@ export class FaultTreeEditorComponent implements AfterViewInit, OnChanges, OnDes
     }
   }
 
+  private syncDiagramData(): void {
+    const model = this.diagram?.model;
+    if (!(model instanceof go.GraphLinksModel)) return;
+    this.model.nodes = model.nodeDataArray.map(data => ({ ...(data as FaultTreeNodeData) }));
+    this.model.links = model.linkDataArray.map(data => ({ ...(data as FaultTreeLinkData) }));
+  }
+
+  private updateParentMarker(): void {
+    const diagram = this.diagram;
+    if (!diagram) return;
+    if (this.parentMarker) diagram.remove(this.parentMarker);
+    this.parentMarker = undefined;
+    if (!this.transfers.parents.length) return;
+
+    this.parentMarker = parentTransfer(this.transfers.parents, mode =>
+      this.zone.run(() => this.parentJump.emit(mode))
+    );
+    diagram.add(this.parentMarker);
+    this.positionParentMarker();
+  }
+
+  private positionParentMarker(): void {
+    if (!this.parentMarker || !this.diagram) return;
+    const root = this.model.nodes.find(node => node.category === 'TOP_EVENT' && node.id === this.model.topGateId);
+    const label = root && this.diagram.findNodeForKey(root.key)?.findObject('LABEL');
+    const corner = label?.getDocumentPoint(go.Spot.TopRight);
+    if (corner?.isReal()) this.parentMarker.position = corner;
+  }
+
   private applyModel(): void {
     if (!this.diagram || !this.model) return;
 
+    this.firstClickNode = undefined;
+    this.palette?.clearSelection();
     this.insertionParentKey = null;
     this.insertionParentId = null;
     this.branchAttachParentKey = null;
@@ -3559,7 +3698,9 @@ export class FaultTreeEditorComponent implements AfterViewInit, OnChanges, OnDes
     model.linkToPortIdProperty = 'toPort';
 
     this.diagram.model = model;
+    this.updateParentMarker();
     this.diagram.layoutDiagram(true);
+    this.positionParentMarker();
 
     // When another Fault Tree is selected from the project table, present the
     // complete tree immediately in the available editor viewport.
