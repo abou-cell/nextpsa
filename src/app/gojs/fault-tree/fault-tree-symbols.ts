@@ -1,4 +1,9 @@
+import * as go from 'gojs';
 import { GateType } from '../../core/models/psa.models';
+
+const ink = '#111111';
+export const FT_RECORD_TEXT = { font: '10px Inter, "Segoe UI", sans-serif', stroke: ink };
+export const FT_BRANCH_LINE = { stroke: ink, strokeWidth: 1.05 };
 
 /**
  * Vector equivalents of the RiskSpectrum fault-tree symbol family.
@@ -52,3 +57,15 @@ export const HOUSE_EVENT_GEOMETRY =
 /** Transfer: closed, symmetric triangle. */
 export const TRANSFER_GEOMETRY =
   'F M22 0 L42 38 L2 38 Z';
+
+/** Both directions of a transfer use the same symbol at the diagram's scale. */
+export function transferSymbol(): go.Shape {
+  return new go.Shape({
+    geometryString: TRANSFER_GEOMETRY,
+    desiredSize: new go.Size(26, 26),
+    stretch: go.Stretch.Fill,
+    fill: '#ffffff',
+    stroke: ink,
+    strokeWidth: 1.2
+  });
+}
