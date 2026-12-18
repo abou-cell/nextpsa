@@ -14,6 +14,7 @@ import {
 import * as go from 'gojs';
 import { FaultTreeTransfers } from '../../core/models/fault-tree-transfers';
 import { parentTransfer } from './parent-transfer';
+import { FaultTreePaletteComponent, PaletteDrop } from './fault-tree-palette.component';
 import {
   FaultTreeLinkData,
   FaultTreeModel,
@@ -644,6 +645,7 @@ class RiskSpectrumBranchLink extends go.Link {
 @Component({
   selector: 'app-fault-tree-editor',
   standalone: true,
+  imports: [FaultTreePaletteComponent],
   template: `
     <div class="ft-shell">
       <section class="diagram-shell">
@@ -738,31 +740,9 @@ class RiskSpectrumBranchLink extends go.Link {
           </div>
         </div>
 
-        <div class="palette-toolbar">
-          <div class="palette-toolbar-left">
-            <strong>Fault Tree Symbols</strong>
-          </div>
-
-          <div class="palette-toolbar-center">
-            <div
-              #paletteDiv
-              class="palette-toolbar-canvas"
-              aria-label="Fault Tree symbol palette">
-            </div>
-          </div>
-
-          <div class="palette-toolbar-right">
-            <span [class.armed-parent]="!!insertionParentId || !!branchAttachParentId">
-              {{
-                branchAttachParentId
-                  ? ('Branch: ' + branchAttachParentId + ' → click a free component')
-                  : insertionParentId
-                    ? ('Parent: ' + insertionParentId + ' → click a symbol')
-                    : 'Select a Gate, then click a symbol'
-              }}
-            </span>
-          </div>
-        </div>
+        <app-fault-tree-palette
+          [parentId]="insertionParentId" [branchId]="branchAttachParentId"
+          (pick)="insertPaletteNodeFromClick($event)" (place)="placePaletteNode($event)" />
 
         <div #diagramDiv class="diagram-canvas" aria-label="NextPSA fault tree diagram"></div>
       </section>
@@ -777,7 +757,8 @@ class RiskSpectrumBranchLink extends go.Link {
       height: 100%;
       overflow: hidden;
       display: grid;
-      grid-template-rows: 42px 56px minmax(0, 1fr);
+      grid-template-rows: 42px auto minmax(0, 1fr);
+      grid-template-columns: minmax(0, 1fr);
     }
 
     .diagram-toolbar {
@@ -926,49 +907,6 @@ class RiskSpectrumBranchLink extends go.Link {
     .push-right { margin-left: auto; white-space: nowrap; }
     .status-dot { width: 7px; height: 7px; border-radius: 50%; background: #22c55e; }
 
-    .palette-toolbar {
-      display: grid;
-      grid-template-columns: 220px minmax(0, 1fr) 220px;
-      align-items: center;
-      gap: 8px;
-      min-height: 56px;
-      padding: 0 10px;
-      border-bottom: 1px solid #d7dee7;
-      background: #f8fafc;
-    }
-    .palette-toolbar-left {
-      display: flex;
-      align-items: center;
-      justify-content: flex-start;
-      font-size: 14px;
-      color: #0f172a;
-    }
-    .palette-toolbar-center {
-      min-width: 0;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      overflow: hidden;
-    }
-    .palette-toolbar-canvas {
-      width: 100%;
-      height: 44px;
-      max-width: 760px;
-      background: transparent;
-    }
-    .palette-toolbar-right {
-      display: flex;
-      align-items: center;
-      justify-content: flex-end;
-      font-size: 12px;
-      color: #64748b;
-      white-space: nowrap;
-    }
-    .palette-toolbar-right .armed-parent {
-      color: #0f5bd8;
-      font-weight: 700;
-    }
-
     .diagram-canvas {
       min-width: 0;
       min-height: 0;
@@ -977,19 +915,10 @@ class RiskSpectrumBranchLink extends go.Link {
       overflow: hidden;
       background: #fff;
     }
-
-    @media (max-width: 1180px) {
-      .palette-toolbar {
-        grid-template-columns: 150px minmax(0, 1fr) 170px;
-      }
-      .palette-toolbar-left { font-size: 12px; }
-      .palette-toolbar-right { font-size: 10px; }
-    }
   `]
 })
 export class FaultTreeEditorComponent implements AfterViewInit, OnChanges, OnDestroy {
   @ViewChild('diagramDiv', { static: true }) private diagramDiv!: ElementRef<HTMLDivElement>;
-  @ViewChild('paletteDiv', { static: true }) private paletteDiv!: ElementRef<HTMLDivElement>;
 
   @Input({ required: true }) model!: FaultTreeModel;
   @Input({ required: true }) transfers!: FaultTreeTransfers;
@@ -1004,12 +933,10 @@ export class FaultTreeEditorComponent implements AfterViewInit, OnChanges, OnDes
   private diagram?: go.Diagram;
   private parentMarker?: go.Part;
   private firstClickNode?: go.Node;
-  private palette?: go.Palette;
   private insertionSerial = 0;
   private faultTreeClipboard: FaultTreeClipboardSnapshot | null = null;
 
-  // The logical father selected in the FT canvas. This survives focus changes
-  // when the user clicks the separate GoJS Palette diagram.
+  // Keep the selected gate armed while focus moves to the symbol buttons.
   private insertionParentKey: go.Key | null = null;
   insertionParentId: string | null = null;
 
@@ -1038,7 +965,6 @@ export class FaultTreeEditorComponent implements AfterViewInit, OnChanges, OnDes
 
   ngOnDestroy(): void {
     if (this.diagram) this.diagram.div = null;
-    if (this.palette) this.palette.div = null;
   }
 
   undo(): void {
@@ -1056,6 +982,7 @@ export class FaultTreeEditorComponent implements AfterViewInit, OnChanges, OnDes
 
     if (!(layout instanceof RiskSpectrumLevelLayout)) return;
 
+    this.diagram.contentAlignment = go.Spot.TopCenter;
     this.layoutMode = mode;
     layout.mode = mode;
     layout.alignment = mode === 'LEFT'
@@ -1206,7 +1133,9 @@ export class FaultTreeEditorComponent implements AfterViewInit, OnChanges, OnDes
   }
 
   fit(): void {
-    this.diagram?.commandHandler.zoomToFit();
+    if (!this.diagram) return;
+    this.diagram.contentAlignment = go.Spot.TopCenter;
+    this.diagram.commandHandler.zoomToFit();
     this.updateZoomLabel();
   }
 
@@ -1349,7 +1278,7 @@ export class FaultTreeEditorComponent implements AfterViewInit, OnChanges, OnDes
         (tagColor: string | null | undefined) => tagColor || '#ffffff'
       );
 
-    const gateArtwork = (gateType: GateType, includeOutputPort = true) => {
+    const gateArtwork = (gateType: GateType) => {
       const kofn = isKofNGate(gateType);
 
       // The OR/NOR/XOR lower boundary is concave: at X=50% the visible curve
@@ -1414,7 +1343,7 @@ export class FaultTreeEditorComponent implements AfterViewInit, OnChanges, OnDes
           },
           new go.Binding('text', 'k', (k: number | undefined) => gateCaption(gateType, k))
         ),
-        ...(includeOutputPort ? [this.makeBottomPort(outputAlignment)] : [])
+        this.makeBottomPort(outputAlignment)
       );
     };
 
@@ -1665,7 +1594,7 @@ export class FaultTreeEditorComponent implements AfterViewInit, OnChanges, OnDes
           labelPanel(topEvent ? '#d0d0d0' : '#ffffff', '#111111'),
           // Restore the previous RiskSpectrum geometry: OUT belongs to the Gate
           // artwork itself, so every link starts directly on the symbol with no gap.
-          gateArtwork(gateType, true)
+          gateArtwork(gateType)
         ),
         this.makeTopPort(),
         negateMarker()
@@ -1694,7 +1623,6 @@ export class FaultTreeEditorComponent implements AfterViewInit, OnChanges, OnDes
       );
 
     const diagram = $(go.Diagram, this.diagramDiv.nativeElement, {
-      allowDrop: true,
       initialAutoScale: go.AutoScale.Uniform,
       contentAlignment: go.Spot.TopCenter,
       padding: 42,
@@ -1817,142 +1745,35 @@ export class FaultTreeEditorComponent implements AfterViewInit, OnChanges, OnDes
       }
     });
 
-    diagram.addDiagramListener('ExternalObjectsDropped', () => {
-      const transfer = diagram.selection.first();
-      if (transfer instanceof go.Node && transfer.data.category === 'TRANSFER') {
-        const parent = this.findNearestValidTargetParent(diagram, diagram.lastInput.documentPoint, [transfer]);
-        const placement: TransferPlacement = {
-          parentKey: parent ? String(parent.key) : null,
-          position: { x: transfer.position.x, y: transfer.position.y }
-        };
-        // Roll back the temporary palette copy. Only a confirmed choice is an edit.
-        diagram.toolManager.draggingTool.transactionResult = null;
-        this.zone.run(() => this.transferRequested.emit(placement));
-        return;
-      }
-
-      const droppedNodes = this.normalizeExternalPaletteDrop(diagram);
-      this.autoConnectDroppedNodes(diagram, droppedNodes);
-      this.finalizeMagneticPlacement(diagram);
-    });
-
     this.diagram = diagram;
+  }
 
-    /**
-     * The palette reuses the exact same vector artwork as the diagram.
-     * GoJS renders these as vectors, so resolution remains sharp at any DPI.
-     */
-    const reinforcePaletteStrokes = (object: go.GraphObject): void => {
-      if (object instanceof go.Shape && object.stroke) {
-        object.strokeWidth = Math.max(3.4, object.strokeWidth * 2.35);
-      }
-      if (object instanceof go.Panel) {
-        object.elements.each((child) => reinforcePaletteStrokes(child));
-      }
-    };
+  placePaletteNode({ node, clientX, clientY }: PaletteDrop): void {
+    const diagram = this.diagram;
+    const canvas = this.diagramDiv.nativeElement;
+    if (!diagram || !canvas.contains(document.elementFromPoint(clientX, clientY))) return;
 
-    const fixedSymbolSlot = (content: go.GraphObject) => {
-      reinforcePaletteStrokes(content);
-      content.scale = 0.46125;
-      return $(go.Panel, 'Spot',
-        {
-          width: 56,
-          height: 40,
-          alignment: go.Spot.Center
-        },
-        content
-      );
-    };
+    const rect = canvas.getBoundingClientRect();
+    const point = diagram.transformViewToDoc(new go.Point(clientX - rect.left, clientY - rect.top));
 
-    const paletteToolTip = () =>
-      $('ToolTip',
-        $(go.Panel, 'Auto',
-          $(go.Shape, 'RoundedRectangle', {
-            fill: '#0f172a',
-            stroke: null,
-            parameter1: 5
-          }),
-          $(go.TextBlock, {
-              margin: new go.Margin(5, 8),
-              font: '600 9px Inter, sans-serif',
-              stroke: '#ffffff'
-            },
-            new go.Binding('text', 'id')
-          )
-        )
-      );
+    // Measure the full record for branch snapping. The detached template
+    // leaves no undo entry when the user cancels the transfer picker.
+    const preview = diagram.nodeTemplateMap.get(this.resolveTemplateCategory(node))?.copy();
+    if (!(preview instanceof go.Node)) return;
+    preview.location = point.copy().snapToGridPoint(diagram.grid.gridOrigin, diagram.grid.gridCellSize);
+    preview.ensureBounds();
+    const parent = this.findNearestValidTargetParent(diagram, point, [preview]);
+    const position = preview.position;
 
-    const makePaletteNode = (artwork: go.GraphObject) =>
-      $(go.Node, 'Spot',
-        {
-          width: 56,
-          height: 40,
-          background: 'transparent',
-          selectionAdorned: true,
-          cursor: 'pointer',
-          locationSpot: go.Spot.Center,
-          toolTip: paletteToolTip(),
-          click: (_event: go.InputEvent, obj: go.GraphObject) => {
-            const paletteNode = obj.part;
-            if (paletteNode instanceof go.Node) {
-              this.insertPaletteNodeFromClick(
-                diagram,
-                paletteNode.data as FaultTreeNodeData
-              );
-            }
-          }
-        },
-        fixedSymbolSlot(artwork)
-      );
+    if (node.category === 'TRANSFER') {
+      this.transferRequested.emit({
+        parentKey: parent ? String(parent.key) : null,
+        position: { x: position.x, y: position.y }
+      });
+      return;
+    }
 
-    gateTypes.forEach((type) => {
-      diagram.nodeTemplateMap.get(`GATE_${type}`);
-    });
-
-    const palette = $(go.Palette, this.paletteDiv.nativeElement, {
-      allowMove: false,
-      allowDelete: false,
-      contentAlignment: go.Spot.Center,
-      padding: new go.Margin(0, 0, 0, 0),
-      layout: $(go.GridLayout, {
-        wrappingColumn: 10,
-        spacing: new go.Size(12, 0),
-        cellSize: new go.Size(56, 40),
-        alignment: go.GridAlignment.Location
-      })
-    });
-
-    gateTypes.forEach((type) => {
-      palette.nodeTemplateMap.add(`GATE_${type}`, makePaletteNode(gateArtwork(type, false)));
-    });
-    palette.nodeTemplateMap.add('BASIC_EVENT_CIRCLE', makePaletteNode(basicCircleArtwork()));
-    palette.nodeTemplateMap.add('BASIC_EVENT_DIAMOND', makePaletteNode(diamondArtwork()));
-    palette.nodeTemplateMap.add('HOUSE_EVENT', makePaletteNode(houseArtwork()));
-    palette.nodeTemplateMap.add('TRANSFER', makePaletteNode(transferArtwork()));
-
-    const paletteData: FaultTreeNodeData[] = [
-      { key: 'palette-and', category: 'GATE', id: 'AND gate', description: 'All inputs TRUE', gateType: 'AND', state: 'NORMAL', recordType: 'GAT' },
-      { key: 'palette-or', category: 'GATE', id: 'OR gate', description: 'At least one input TRUE', gateType: 'OR', state: 'NORMAL', recordType: 'GAT' },
-      { key: 'palette-nand', category: 'GATE', id: 'NAND (NOT AND)', description: 'Negated AND', gateType: 'NAND', state: 'NORMAL', recordType: 'GAT' },
-      { key: 'palette-nor', category: 'GATE', id: 'NOR (NOT OR)', description: 'Negated OR', gateType: 'NOR', state: 'NORMAL', recordType: 'GAT' },
-      { key: 'palette-xor', category: 'GATE', id: 'XOR gate', description: 'Exactly one input TRUE', gateType: 'XOR', state: 'NORMAL', recordType: 'GAT' },
-      { key: 'palette-kn', category: 'GATE', id: 'K/N gate', description: 'K out of N inputs', gateType: 'KOFN', k: 2, state: 'NORMAL', recordType: 'GAT' },
-      { key: 'palette-be', category: 'BASIC_EVENT', id: 'Basic Event', description: 'Root-cause event', symbol: 'CIRCLE', state: 'NORMAL', recordType: 'BEV' },
-      { key: 'palette-undeveloped', category: 'BASIC_EVENT', id: 'Undeveloped Event', description: 'Undeveloped fault-tree branch', symbol: 'DIAMOND', state: 'NORMAL', recordType: 'BEV' },
-      { key: 'palette-he', category: 'HOUSE_EVENT', id: 'House Event', description: 'TRUE / FALSE logical switch', state: 'FALSE', recordType: 'HEV' },
-      { key: 'palette-xfr', category: 'TRANSFER', id: 'Transfer', description: 'Link to another fault tree', state: 'NORMAL', recordType: 'FTR' }
-    ];
-
-    const paletteModel = new go.GraphLinksModel(
-      paletteData.map((node) => ({
-        ...node,
-        templateCategory: this.resolveTemplateCategory(node)
-      }))
-    );
-    paletteModel.nodeCategoryProperty = 'templateCategory';
-    palette.model = paletteModel;
-
-    this.palette = palette;
+    this.addPaletteNode(diagram, node, parent, position);
   }
 
   /**
@@ -2850,11 +2671,9 @@ export class FaultTreeEditorComponent implements AfterViewInit, OnChanges, OnDes
    * 3. create the child and its logical OUT -> IN relation;
    * 4. re-layout the complete tree on fixed depth levels.
    */
-  private insertPaletteNodeFromClick(
-    diagram: go.Diagram,
-    paletteData: FaultTreeNodeData
-  ): void {
-    if (this.insertionParentKey === null) return;
+  insertPaletteNodeFromClick(paletteData: FaultTreeNodeData): void {
+    const diagram = this.diagram;
+    if (!diagram || this.insertionParentKey === null) return;
 
     const parent = diagram.findNodeForKey(this.insertionParentKey);
     if (!parent) {
@@ -2911,7 +2730,8 @@ export class FaultTreeEditorComponent implements AfterViewInit, OnChanges, OnDes
   private addPaletteNode(
     diagram: go.Diagram,
     paletteData: FaultTreeNodeData,
-    parent: go.Node | null
+    parent: go.Node | null,
+    dropPosition?: go.Point
   ): void {
     const prefix = this.paletteNodePrefix(paletteData);
     let serialText: string;
@@ -2931,6 +2751,11 @@ export class FaultTreeEditorComponent implements AfterViewInit, OnChanges, OnDes
       templateCategory: this.resolveTemplateCategory(paletteData)
     };
 
+    if (dropPosition && !parent) {
+      child.manualX = dropPosition.x;
+      child.manualY = dropPosition.y;
+    }
+
     const linkData = parent ? {
       key: `AUTO-${String(parent.key)}-${nodeKey}`,
       from: String(parent.key),
@@ -2942,9 +2767,17 @@ export class FaultTreeEditorComponent implements AfterViewInit, OnChanges, OnDes
 
     const graphModel = diagram.model as go.GraphLinksModel;
 
+    // A free drop can expand the document. Preserve the viewport until the
+    // next Fit, layout change or tree switch so the node stays at the drop point.
+    if (!parent) diagram.contentAlignment = go.Spot.Default;
     diagram.startTransaction('Add fault-tree child from palette');
     graphModel.addNodeData(child);
     if (linkData) graphModel.addLinkData(linkData);
+    const dropped = dropPosition && diagram.findNodeForKey(nodeKey);
+    if (dropped && dropPosition) {
+      dropped.move(dropPosition);
+      if (parent) this.reorderChildrenByCurrentX(diagram, parent);
+    }
     // Keep insertion and layout in one undo step.
     diagram.layoutDiagram(true);
     diagram.commitTransaction('Add fault-tree child from palette');
@@ -2953,6 +2786,11 @@ export class FaultTreeEditorComponent implements AfterViewInit, OnChanges, OnDes
     // editor refresh does not discard the newly inserted child.
     this.model.nodes.push({ ...child });
     if (linkData) this.model.links.push({ ...linkData });
+
+    if (dropped) {
+      diagram.select(dropped);
+      return;
+    }
 
     // Keep the logical father selected so the user can add several children
     // by clicking multiple palette symbols in succession.
@@ -3418,132 +3256,6 @@ export class FaultTreeEditorComponent implements AfterViewInit, OnChanges, OnDes
     }
   }
 
-  /**
-   * Connect newly dropped palette nodes as CHILDREN of the most plausible
-   * Gate / Top Event. Direction is always parent OUT -> child IN.
-   */
-  /**
-   * Convert raw GoJS Palette copies into persistent NextPSA FT nodes.
-   *
-   * Palette records contain catalogue IDs such as "Basic Event" / "OR gate".
-   * A dropped component needs a unique FT-position key + editable record ID so
-   * that later drag/reparent operations operate on a real model object.
-   */
-  private normalizeExternalPaletteDrop(diagram: go.Diagram): go.Node[] {
-    const graphModel = diagram.model as go.GraphLinksModel;
-    const droppedNodes: go.Node[] = [];
-
-    diagram.selection.each((part) => {
-      if (!(part instanceof go.Node)) return;
-
-      const data = part.data as FaultTreeNodeData;
-      const serial = ++this.insertionSerial;
-      const serialText = String(serial).padStart(3, '0');
-      const prefix = this.paletteNodePrefix(data);
-
-      const oldKey = part.key;
-      const newKey = `FTNODE-NEW-${prefix}-${serialText}`;
-      const newId = `NEW-${prefix}-${serialText}`;
-
-      diagram.startTransaction('Normalize dropped palette component');
-
-      graphModel.setKeyForNodeData(data, newKey);
-      graphModel.setDataProperty(data, 'id', newId);
-      graphModel.setDataProperty(data, 'description', `New ${data.id === newId ? prefix : data.id}`);
-      graphModel.setDataProperty(data, 'manualX', part.position.x);
-      graphModel.setDataProperty(data, 'manualY', part.position.y);
-
-      diagram.commitTransaction('Normalize dropped palette component');
-
-      // If GoJS generated/copies a palette key, make sure source persistence uses
-      // the normalized key rather than the transient catalogue key.
-      const sourceIndex = this.model.nodes.findIndex((node) => node.key === oldKey);
-      if (sourceIndex >= 0) this.model.nodes.splice(sourceIndex, 1);
-
-      const persisted = { ...(part.data as FaultTreeNodeData) };
-
-      if (!this.model.nodes.some((node) => node.key === persisted.key)) {
-        this.model.nodes.push(persisted);
-      }
-
-      droppedNodes.push(part);
-    });
-
-    return droppedNodes;
-  }
-
-  private autoConnectDroppedNodes(
-    diagram: go.Diagram,
-    droppedNodes?: readonly go.Node[]
-  ): void {
-    const nodes: go.Node[] = droppedNodes ? [...droppedNodes] : [];
-
-    if (!droppedNodes) {
-      diagram.selection.each((part) => {
-        if (part instanceof go.Node) nodes.push(part);
-      });
-    }
-
-    if (!nodes.length) return;
-
-    const model = diagram.model as go.GraphLinksModel;
-    let createdLink = false;
-
-    diagram.startTransaction('Auto-connect dropped fault-tree component');
-
-    nodes.forEach((child, index) => {
-      if (child.findLinksInto().first()) return;
-
-      const dropPoint = diagram.lastInput.documentPoint;
-      const parent = this.findNearestValidTargetParent(
-        diagram,
-        dropPoint,
-        [child]
-      );
-
-      if (!parent) return;
-
-      const duplicate = model.linkDataArray.some((linkData) => {
-        const link = linkData as { from?: unknown; to?: unknown };
-        return String(link.from) === String(parent.key) &&
-          String(link.to) === String(child.key);
-      });
-
-      if (duplicate) return;
-
-      const linkData = {
-        key: `AUTO-${String(parent.key)}-${String(child.key)}-${model.linkDataArray.length + index + 1}`,
-        from: String(parent.key),
-        to: String(child.key),
-        fromPort: 'OUT' as const,
-        toPort: 'IN' as const,
-        negated: Boolean((child.data as FaultTreeNodeData).negated)
-      };
-
-      model.addLinkData(linkData);
-
-      const childData = child.data as FaultTreeNodeData;
-      model.setDataProperty(childData, 'manualY', undefined);
-
-      const sourceNode = this.model.nodes.find((node) => node.key === childData.key);
-      if (sourceNode) {
-        sourceNode.manualY = undefined;
-      }
-
-      if (!this.model.links.some((link) => String(link.key) === String(linkData.key))) {
-        this.model.links.push({ ...linkData });
-      }
-
-      createdLink = true;
-    });
-
-    diagram.commitTransaction('Auto-connect dropped fault-tree component');
-
-    if (createdLink) {
-      diagram.layoutDiagram(true);
-    }
-  }
-
   private findNearestFaultTreeParent(
     child: go.Node,
     candidates: readonly go.Node[]
@@ -3640,7 +3352,6 @@ export class FaultTreeEditorComponent implements AfterViewInit, OnChanges, OnDes
     if (!this.diagram || !this.model) return;
 
     this.firstClickNode = undefined;
-    this.palette?.clearSelection();
     this.insertionParentKey = null;
     this.insertionParentId = null;
     this.branchAttachParentKey = null;
@@ -3684,6 +3395,7 @@ export class FaultTreeEditorComponent implements AfterViewInit, OnChanges, OnDes
     model.linkFromPortIdProperty = 'fromPort';
     model.linkToPortIdProperty = 'toPort';
 
+    this.diagram.contentAlignment = go.Spot.TopCenter;
     this.diagram.model = model;
     this.updateParentMarker();
     this.diagram.layoutDiagram(true);

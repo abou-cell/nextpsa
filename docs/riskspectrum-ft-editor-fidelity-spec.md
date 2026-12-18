@@ -104,7 +104,7 @@ Current NextPSA implementation:
 - Use vector GoJS `Shape` / `Geometry`; no raster gate icons.
 - Use `Orthogonal` links with no arrowheads.
 - Keep the grid hidden by default for RiskSpectrum visual fidelity.
-- Use the horizontal NextPSA palette for modern UX, but reuse exactly the same symbol geometry.
+- Match the diagram silhouettes in the horizontal SVG palette. At toolbar size, keep the negation bubbles and second XOR arc distinct.
 
 
 ## Fixed branch rail geometry
@@ -360,7 +360,7 @@ After attachment:
 
 ## Palette component -> Gate output snap
 
-A component dragged from the horizontal palette is normalized into a persistent NextPSA fault-tree node before attachment logic runs.
+The editor measures a copy of the corresponding GoJS node template to find the drop target. It creates the persistent node and its optional incoming link in one transaction after any required transfer selection.
 
 Attachment must work against a Gate / Top Event even when that Gate has no existing child link yet.
 

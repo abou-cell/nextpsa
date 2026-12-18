@@ -16,13 +16,27 @@ The diagram must be recognisable as a PSA fault tree, not a generic flowchart.
 
 ## Angular boundary
 
-`FaultTreeEditorComponent` owns the GoJS `Diagram` and `Palette`. It emits semantic events to Angular:
+`FaultTreeEditorComponent` owns the GoJS `Diagram`. Its Angular child
+`FaultTreePaletteComponent` renders ten SVG buttons and reports the chosen
+symbol or the pointer coordinates of a drop. The editor emits these events
+to the feature page.
 
 - selected record changed
 - record double-clicked
 - model changed
 
 The Angular feature page owns record dialogs, data persistence and validation.
+
+## Symbol palette
+
+Select a gate and click a symbol, or use Tab and Enter or Space. The gate
+stays selected for repeated insertions. Dragging a symbol onto the canvas
+uses the full GoJS record bounds for snapping, even at a different zoom.
+Press Escape during a drag or release outside the canvas to cancel it.
+
+The palette draws symbols at their display size so inversion bubbles, the
+second XOR arc and the voting threshold stay legible. The diagram continues
+to use its own GoJS templates for the inserted records.
 
 ## Transactions
 
