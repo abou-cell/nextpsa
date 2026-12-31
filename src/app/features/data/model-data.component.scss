@@ -78,7 +78,8 @@ td {border-bottom:1px solid #e8eef4}
 .connections td {max-width:420px;white-space:pre-wrap;overflow-wrap:anywhere;padding-block:6px}
 .connections a {font-weight:600;text-decoration:none}
 .connections a:hover {text-decoration:underline}
-.connections a span {font-size:10px;margin-left:4px}
+.arrow {width:12px;height:12px;vertical-align:middle}
+.connections .arrow {margin-left:3px}
 footer {padding:8px 13px;gap:18px;font-size:11px;background:#f7fafd;border-top:1px solid var(--line);color:#516981}
 .sr {clip-path:inset(50%);position:absolute}
 dialog {width:min(520px,94vw);padding:18px 22px;background:white;color:inherit;border:0;border-radius:10px;box-shadow:0 15px 70px #11213540}
@@ -89,7 +90,7 @@ dl {display:grid;grid-template-columns:38% auto;margin:15px 0 0}
 dt,dd {border-top:1px solid var(--line);padding:9px 5px;margin:0;overflow-wrap:anywhere}
 dt {color:var(--muted)}
 .ccf-graph {width:fit-content;margin:14px auto 28px;color:#172033;display:flex;flex-direction:column;align-items:center}
-.ccf-graph svg {width:162px;height:42px;stroke-width:1.1;overflow:visible}
+.ccf-graph>svg {width:162px;height:42px;stroke-width:1.1;overflow:visible}
 .ccf-graph .node {position:relative}
 .ccf-graph a:not(.parent) {width:143px;display:grid;align-content:space-between;gap:5px;padding:5px 6px;border-radius:2px;border:1px solid currentColor;font-size:11px}
 .ccf-graph .node a:first-child {background:#e0e5ea}

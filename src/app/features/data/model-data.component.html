@@ -37,7 +37,13 @@
           <th class="pin"><span class="sr">Tag</span></th>
           @for (c of view().columns; track c) {
             <th [attr.aria-sort]="sort().key === c ? (sort().direction === 1 ? 'ascending' : 'descending') : 'none'">
-              <button (click)="sortBy(c)">{{c}} @if (sort().key === c) {<span>{{sort().direction === 1 ? '↑' : '↓'}}</span>}</button>
+              <button (click)="sortBy(c)">{{c}}
+                @if (sort().key === c) {
+                  <svg class="arrow" viewBox="0 0 16 16" aria-hidden="true" [style.transform]="sort().direction === 1 ? '' : 'rotate(180deg)'">
+                    <path d="M8 14V2M3 7l5-5 5 5"/>
+                  </svg>
+                }
+              </button>
               <i (pointerdown)="startResize($event, c)" title="Drag to resize"></i>
             </th>
           }
@@ -79,7 +85,9 @@
       @if (selected(); as r) {
         <div class="summary">
           <strong>{{r.id}}</strong><span>{{r.fields['Description']}}</span>
-          <button (click)="open(r)">{{editable() || isSettings() ? 'Edit record' : 'Record details'}} ↗</button>
+          <button (click)="open(r)">{{editable() || isSettings() ? 'Edit record' : 'Record details'}}
+            <svg class="arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13 13 3M5 3h8v8"/></svg>
+          </button>
         </div>
       }
       <nav class="tabs" aria-label="Related data">
@@ -97,7 +105,10 @@
             <div class="node">
               <a [routerLink]="['/data/ccf-gates',selected()!.id]">{{selected()!.fields['Description']}}<strong>{{selected()!.id}}</strong></a>
               @if (selected()!.fields['Parent Tree']) {
-                <a class="parent" [routerLink]="['/model/fault-tree',selected()!.fields['Parent Tree'].split(', ')[0]]">△ {{selected()!.fields['Parent Tree'].split(', ')[0]}}</a>
+                <a class="parent" [routerLink]="['/model/fault-tree',selected()!.fields['Parent Tree'].split(', ')[0]]">
+                  <svg class="arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="M1 14 8 2l7 12Z"/></svg>
+                  {{selected()!.fields['Parent Tree'].split(', ')[0]}}
+                </a>
               }
             </div>
             <svg viewBox="0 0 160 42"><path d="M67 20Q69 8 80 0Q91 8 93 20Q80 13 67 20Z M80 17V31 M0 42V31H160V42"/></svg>
@@ -124,7 +135,8 @@
                     <td>
                       @if (key === linkField(d) && d.target; as target) {
                         <a [routerLink]="path(target)" [title]="'Open '+titleOf(target.view)+' · '+target.id">
-                          {{d.fields[key] || target.id}} <span>↗</span>
+                          {{d.fields[key] || target.id}}
+                          <svg class="arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13 13 3M5 3h8v8"/></svg>
                         </a>
                       } @else { {{d.fields[key] || '—'}} }
                     </td>
