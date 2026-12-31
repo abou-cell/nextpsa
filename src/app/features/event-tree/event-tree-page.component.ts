@@ -1,6 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { Component, HostListener, ViewChild, signal } from '@angular/core';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { EventTreeEditorComponent } from '../../gojs/event-tree/event-tree-editor.component';
 import { EventTreeRepository } from './event-tree.repository';
 import { EventTreeModel } from './event-tree.models';
@@ -209,9 +210,16 @@ export class EventTreePageComponent {
 
   constructor(
     readonly repository: EventTreeRepository,
-    private readonly router: Router
+    private readonly router: Router,
+    route: ActivatedRoute
   ) {
-    this.selectedTableRows.set(new Set([this.repository.eventTree().id]));
+    route.paramMap.pipe(takeUntilDestroyed()).subscribe(params => {
+      const id = params.get('id');
+      if (id && id !== repository.activeEventTreeId()) repository.selectEventTree(id);
+      if (!this.selectedTableRows().has(repository.activeEventTreeId())) {
+        this.selectedTableRows.set(new Set([repository.activeEventTreeId()]));
+      }
+    });
   }
 
   openFaultTreeWorkspace(): void {
@@ -239,6 +247,7 @@ export class EventTreePageComponent {
     (this.eventTreeEditor as any)?.diagram?.clearSelection?.();
 
     this.repository.selectEventTree(tree.id);
+    void this.router.navigate(['/model/event-tree', tree.id], { replaceUrl: true });
     requestAnimationFrame(() => this.eventTreeEditor?.refreshLayout());
   }
 

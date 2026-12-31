@@ -264,6 +264,14 @@ export class MockPsaRepository {
           : event
       )
     );
+    // A basic event may occur in multiple trees, each with a distinct GoJS key.
+    this.faultTrees.update(trees => trees.map(tree => {
+      const match = (n: FaultTreeNodeData) => n.category === 'BASIC_EVENT' && n.id === updated.id;
+      if (!tree.nodes.some(match)) return tree;
+      const { description, state, symbol, reliabilityModel } = updated;
+      return { ...tree, nodes: tree.nodes.map(n => match(n)
+        ? { ...n, description, state, symbol, reliabilityModel } : n) };
+    }));
   }
 
   private be(

@@ -1,28 +1,19 @@
 import { CommonModule } from '@angular/common';
-import { Component, signal } from '@angular/core';
-import { Router } from '@angular/router';
-import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
-import { FaultTreeWorkspaceService } from './features/fault-tree/fault-tree-workspace.service';
-
-interface NavItem {
-  label: string;
-  route: string;
-  icon: string;
-}
-
-interface NavGroup {
-  label: string;
-  items: readonly NavItem[];
-}
+import { Component, HostListener, ViewChild, signal } from '@angular/core';
+import { Router, RouterLink, RouterOutlet } from '@angular/router';
+import { ProjectExplorerComponent } from './features/data/project-explorer.component';
 
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [CommonModule, RouterLink, RouterLinkActive, RouterOutlet],
+  imports: [CommonModule, RouterLink, ProjectExplorerComponent, RouterOutlet],
   template: `
     <ng-container *ngIf="!isStandaloneRoute(); else standaloneRoute">
-    <div class="app-shell">
+    <div class="app-shell" [class.hidden-panel]="!panelVisible()">
       <header class="global-topbar">
+        <button type="button" class="toggle-nav" (click)="panelVisible.set(!panelVisible())" title="Toggle project explorer" aria-label="Toggle project explorer" [attr.aria-expanded]="panelVisible()">
+          <svg width="17" height="17" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1.5" y="2" width="15" height="14" rx="2"/><path d="M7 2v14"/></svg>
+        </button>
         <a class="brand" routerLink="/dashboard">
           <span class="brand-mark">N</span>
           <span>
@@ -31,21 +22,26 @@ interface NavGroup {
           </span>
         </a>
 
-        <button class="project-switcher" type="button">
+        <button class="project-switcher" type="button" routerLink="/dashboard" title="Project overview">
           <span>Project</span>
           <strong>NPP Example Project</strong>
           <span>⌄</span>
         </button>
 
-        <button class="global-search" type="button">
-          <span>⌕</span>
-          <span>Search records, cases, sequences…</span>
+        <button class="global-search" type="button" (click)="findRecords()">
+          <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="5.8"/><path d="M12.5 12.5L18 18"/></svg>
+          <span>Search model…</span>
           <kbd>Ctrl K</kbd>
         </button>
 
         <div class="top-actions">
-          <button type="button" class="ghost">Save</button>
-          <button type="button" class="run">▶ Run Analysis</button>
+          @if (router.url.startsWith('/data/') || router.url.startsWith('/dashboard')) {
+            <button type="button" class="ghost" routerLink="/dashboard">Overview</button>
+            <button type="button" class="run" routerLink="/data/ft-analysis-cases">Analysis cases</button>
+          } @else {
+            <button type="button" class="ghost">Save</button>
+            <button type="button" class="run">▶ Run Analysis</button>
+          }
           <div class="language-selector">
             <button
               type="button"
@@ -76,24 +72,9 @@ interface NavGroup {
       </header>
 
       <aside class="sidebar">
-        <nav>
-          <section *ngFor="let group of navigation">
-            <h2>{{ group.label }}</h2>
-            <a *ngFor="let item of group.items"
-              [routerLink]="item.label === 'Fault Tree'
-                ? ['/model/fault-tree', faultTreeWorkspaces.activeWorkspace().faultTreeId]
-                : item.route"
-              routerLinkActive="active"
-              (dblclick)="onNavDoubleClick($event, item)">
-              <span class="nav-icon">{{ item.icon }}</span>
-              <span>{{ item.label }}</span>
-            </a>
-          </section>
-        </nav>
-        <footer>
-          <div class="cloud-status"><span></span> Cloud workspace online</div>
-          <div>Frontend V1 · Angular 22 + GoJS 4</div>
-        </footer>
+        @defer (on immediate) {
+          <app-project-explorer #explorer (click)="closeOnMobile($event)" />
+        }
       </aside>
 
       <main class="content">
@@ -110,7 +91,7 @@ interface NavGroup {
   `,
   styles: [`
     :host { display: block; height: 100%; }
-    .app-shell { height: 100%; display: grid; grid-template-columns: 216px minmax(0, 1fr); grid-template-rows: 58px minmax(0, 1fr); background: var(--nps-app-bg); }
+    .app-shell { height: 100%; display: grid; grid-template-columns: 254px minmax(0, 1fr); grid-template-rows: 58px minmax(0, 1fr); background: var(--nps-app-bg); }
     .global-topbar { grid-column: 1 / -1; background: var(--nps-topbar); color: #fff; display: flex; align-items: center; gap: 14px; padding: 0 14px; box-shadow: 0 1px 0 rgba(255,255,255,.06); z-index: 20; }
     .brand { width: 202px; display: flex; align-items: center; gap: 9px; color: #fff; text-decoration: none; }
     .brand-mark { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 9px; background: linear-gradient(135deg, #38bdf8, #2563eb); font-weight: 900; }
@@ -161,22 +142,28 @@ interface NavGroup {
     .language-menu span { color:#a9c3df; font-size:9px; }
     .top-actions .avatar { width: 36px; padding: 0; border-radius: 50%; background: #e0ecff; color: #173454; font-weight: 800; }
     .sidebar { grid-column: 1; grid-row: 2; min-height: 0; display: flex; flex-direction: column; background: var(--nps-sidebar); color: #dceaff; border-right: 1px solid #173454; }
-    .sidebar nav { flex: 1; overflow: auto; padding: 12px 9px; }
-    .sidebar section { margin-bottom: 14px; }
-    .sidebar h2 { margin: 0 9px 5px; font-size: 8px; letter-spacing: .1em; color: #809ab7; font-weight: 800; }
-    .sidebar a { height: 31px; display: flex; align-items: center; gap: 9px; padding: 0 10px; border-radius: 7px; color: #c5d7eb; text-decoration: none; font-size: 10px; }
-    .sidebar a:hover { background: #102945; }
-    .sidebar a.active { background: #1d4ed8; color: #fff; font-weight: 700; box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); }
-    .nav-icon { width: 16px; text-align: center; font-size: 11px; }
-    .sidebar footer { padding: 11px 13px; border-top: 1px solid #173454; color: #7892ae; font-size: 8px; line-height: 1.6; }
-    .cloud-status { color: #b5cbe1; }
-    .cloud-status span { display: inline-block; width: 6px; height: 6px; margin-right: 5px; border-radius: 50%; background: #22c55e; }
+    .app-shell.hidden-panel { grid-template-columns:0 minmax(0,1fr) }
+    .hidden-panel .sidebar { display:none }
+    .toggle-nav {padding:6px; border:0;border-radius:4px;background:none;color:#c5d7eb;cursor:pointer;display:flex}
+    .toggle-nav:hover {background:#173454}
+    .global-search {cursor:pointer;font-size:12px;white-space:nowrap;overflow:hidden;min-width:0}
+    .global-search span {overflow:hidden;text-overflow:ellipsis}
+    .global-topbar {gap:10px}
+    .global-topbar .brand {width:auto!important; min-width:175px; margin-right:12px}
     .content { grid-column: 2; grid-row: 2; min-width: 0; min-height: 0; overflow: auto; }
     .standalone-content { width: 100%; height: 100%; min-width: 0; min-height: 0; overflow: hidden; background: var(--nps-app-bg); }
     @media (max-width: 1100px) {
-      .app-shell { grid-template-columns: 184px minmax(0,1fr); }
+      .app-shell { grid-template-columns: 222px minmax(0,1fr); }
       .brand { width: 170px; }
       .project-switcher { width: 190px; }
+    }
+    @media (max-width: 930px) {
+      .global-search,.project-switcher {display:none}
+      .app-shell {grid-template-columns:0 minmax(0,1fr)}
+      .sidebar {width:260px; position:fixed;left:0;top:58px;bottom:0;z-index:90;box-shadow:6px 0 14px #081b3140}
+    }
+    @media (max-width: 600px) {
+      .top-actions .ghost,.top-actions .run,.top-actions .avatar {display:none}
     }
   `]
 })
@@ -184,10 +171,22 @@ export class AppComponent {
   readonly currentLanguage = signal<'EN' | 'FR' | 'CH' | 'AR'>('EN');
   readonly languageMenuOpen = signal(false);
 
-  constructor(
-    private readonly router: Router,
-    protected readonly faultTreeWorkspaces: FaultTreeWorkspaceService
-  ) {}
+  @ViewChild('explorer') explorer?: ProjectExplorerComponent;
+  readonly panelVisible = signal(window.innerWidth > 930);
+  constructor(protected readonly router: Router) {}
+
+  @HostListener('document:keydown.control.k', ['$event'])
+  @HostListener('document:keydown.meta.k', ['$event'])
+  findRecords(event?: Event) {
+    if (!this.explorer || document.querySelector('dialog[open]')) return;
+    event?.preventDefault();
+    this.panelVisible.set(true);
+    requestAnimationFrame(() => this.explorer?.focusSearch());
+  }
+
+  closeOnMobile(e: MouseEvent) {
+    if (window.innerWidth <= 930 && (e.target as Element).closest('a')) this.panelVisible.set(false);
+  }
 
   selectLanguage(language: 'EN' | 'FR' | 'CH' | 'AR'): void {
     this.currentLanguage.set(language);
@@ -198,48 +197,4 @@ export class AppComponent {
     return this.router.url.startsWith('/standalone/');
   }
 
-  onNavDoubleClick(event: MouseEvent, item: NavItem): void {
-    if (item.label !== 'Fault Tree') return;
-
-    event.preventDefault();
-    this.faultTreeWorkspaces.openWorkspace();
-    void this.router.navigate(['/model/fault-tree/PTR-LOPC']);
-  }
-
-  readonly navigation: readonly NavGroup[] = [
-    {
-      label: 'MODEL',
-      items: [
-        { label: 'Fault Tree', route: '/model/fault-tree/PTR-LOPC', icon: '⌘' },
-        { label: 'Event Tree', route: '/model/event-tree/SFP-LOOP', icon: '⎇' }
-      ]
-    },
-    {
-      label: 'DATA',
-      items: [
-        { label: 'Basic Events', route: '/data/basic-events', icon: '◫' }
-      ]
-    },
-    {
-      label: 'ANALYSIS',
-      items: [
-        { label: 'Analysis Cases', route: '/analysis/cases', icon: '▶' },
-        { label: 'MCS BDD', route: '/analysis/mcs-bdd', icon: '⇢' },
-        { label: 'I&AB', route: '/analysis/iab', icon: '∫' }
-      ]
-    },
-    {
-      label: 'RESULTS',
-      items: [
-        { label: 'Results', route: '/results', icon: '▥' }
-      ]
-    },
-    {
-      label: 'QA & TOOLS',
-      items: [
-        { label: 'Integrity Check', route: '/tools/integrity', icon: '✓' },
-        { label: 'RSA Import / Export', route: '/tools/rsa', icon: '⇪' }
-      ]
-    }
-  ];
 }

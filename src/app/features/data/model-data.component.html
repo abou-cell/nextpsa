@@ -1,0 +1,158 @@
+<section class="page">
+  <header class="heading">
+    <div>
+      <div class="crumbs">@for (c of crumbs(); track c) {<span>{{c}}</span>}</div>
+      <h1>{{view().title}} <small>{{rows().length}}</small></h1>
+    </div>
+    <div class="actions">
+      @if (isSettings()) {
+        <button class="primary" (click)="editingSettings.set(true)">Open editor</button>
+      }
+      <button (click)="exportCsv()" [disabled]="!shown().length" title="Export visible records to CSV">
+        <svg viewBox="0 0 20 20"><path d="M10 2v10m-4-4 4 4 4-4M3 12v5h14v-5"/></svg>Export CSV
+      </button>
+    </div>
+  </header>
+  <div class="workspace" [style.grid-template-rows]="'auto minmax(0, 1fr) 9px '+detailHeight()+'% auto'">
+    <div class="toolbar">
+      <label>
+        <svg viewBox="0 0 20 20"><circle cx="8" cy="8" r="5.8"/><path d="M12.5 12.5L18 18"/></svg>
+        <input type="search" aria-label="Filter records" placeholder="Filter records…" #term
+          [value]="filter()" (input)="filter.set(term.value)">
+      </label>
+      <button class="tag-filter" [attr.aria-pressed]="taggedOnly()" (click)="taggedOnly.set(!taggedOnly())">
+        <svg viewBox="0 0 20 20"><path d="M5 3h10v14l-5-3-5 3Z"/></svg>Tagged <b>{{tagged()}}</b>
+      </button>
+      @if (taggedOnly() || filter()) {<button class="reset" (click)="filter.set(''); taggedOnly.set(false)">Clear</button>}
+      <span class="hint">Double-click a row to open its record</span>
+    </div>
+    <div #grid class="grid">
+      <table class="main-table" [style.min-width.px]="gridWidth()" [attr.aria-label]="view().title">
+        <colgroup><col style="width:38px">
+          @for (c of view().columns; track c) {
+            <col [style.width.px]="c === 'Description' && !widths()[c] ? null : width(c)">
+          }
+        </colgroup>
+        <thead><tr>
+          <th class="pin"><span class="sr">Tag</span></th>
+          @for (c of view().columns; track c) {
+            <th [attr.aria-sort]="sort().key === c ? (sort().direction === 1 ? 'ascending' : 'descending') : 'none'">
+              <button (click)="sortBy(c)">{{c}} @if (sort().key === c) {<span>{{sort().direction === 1 ? '↑' : '↓'}}</span>}</button>
+              <i (pointerdown)="startResize($event, c)" title="Drag to resize"></i>
+            </th>
+          }
+        </tr></thead>
+        <tbody>
+          @for (r of shown(); track r.id) {
+            <tr [class.selected]="selected() === r" [attr.aria-selected]="selected() === r" [tabindex]="selected() === r ? 0 : -1"
+              (click)="selectedId.set(r.id)" (dblclick)="open(r)" (keydown)="keypress($event,r)">
+              <td class="pin">
+                <button class="tag" [attr.aria-label]="'Tag '+r.id" [attr.aria-pressed]="isTagged(r)"
+                  title="Tag / untag (Alt+T)" (click)="$event.stopPropagation(); tag(r)" (dblclick)="$event.stopPropagation()" (keydown)="$event.stopPropagation()">
+                  <svg viewBox="0 0 20 20"><path d="M5 3h10v14l-5-3-5 3Z"/></svg>
+                </button>
+              </td>
+              @for (c of view().columns; track c) {
+                <td [title]="r.fields[c] ?? ''">
+                  @if (c === 'State' && r.fields[c]) {<span class="state" [attr.data-state]="r.fields[c]">{{r.fields[c]}}</span>}
+                  @else if (r.fields[c]) { {{r.fields[c]}} }
+                  @else {<span class="blank">—</span>}
+                </td>
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+      @if (!shown().length) {
+        <div class="empty">
+          <strong>{{rows().length ? 'No matching records' : 'No records in this view'}}</strong>
+          @if (rows().length) {<span>Clear the filters to see all records.</span>}
+          @else if (isSettings()) {<button class="primary" (click)="editingSettings.set(true)">Open editor</button>}
+          @else {<span>The demo model has no {{view().title}} entries.</span>}
+        </div>
+      }
+    </div>
+    <div role="separator" aria-label="Resize record details" aria-orientation="horizontal"
+         [attr.aria-valuenow]="detailHeight()" aria-valuemin="20" aria-valuemax="68"
+         tabindex="0" class="divider" (pointerdown)="startResize($event)" (keydown)="resizeKeys($event)" (dblclick)="detailHeight.set(34)"></div>
+    <section class="details" aria-label="Record details">
+      @if (selected(); as r) {
+        <div class="summary">
+          <strong>{{r.id}}</strong><span>{{r.fields['Description']}}</span>
+          <button (click)="open(r)">{{editable() || isSettings() ? 'Edit record' : 'Record details'}} ↗</button>
+        </div>
+      }
+      <nav class="tabs" aria-label="Related data">
+        @for (t of view().tabs; track t) {
+          <button [attr.aria-pressed]="tab() === t" (click)="changeTab(t)">
+            {{t}}
+            @if (count(t) && t !== 'Diagram') {<small>{{count(t)}}</small>}
+          </button>
+        }
+      </nav>
+      <div class="detail-body">
+        @if (!selected()) { <div class="empty">Select a record to see related data.</div> }
+        @else if (tab() === 'Diagram') {
+          <section class="ccf-graph" aria-label="CCF fault tree">
+            <div class="node">
+              <a [routerLink]="['/data/ccf-gates',selected()!.id]">{{selected()!.fields['Description']}}<strong>{{selected()!.id}}</strong></a>
+              @if (selected()!.fields['Parent Tree']) {
+                <a class="parent" [routerLink]="['/model/fault-tree',selected()!.fields['Parent Tree'].split(', ')[0]]">△ {{selected()!.fields['Parent Tree'].split(', ')[0]}}</a>
+              }
+            </div>
+            <svg viewBox="0 0 160 42"><path d="M67 20Q69 8 80 0Q91 8 93 20Q80 13 67 20Z M80 17V31 M0 42V31H160V42"/></svg>
+            <div class="leaves">
+              @for (d of details(); track $index) {
+                @if (d.target) {<a [routerLink]="path(d.target)">{{d.fields['Description']}}<strong>{{d.target.id}}</strong></a>}
+              }
+            </div>
+          </section>
+        } @else if (tab() === 'Graph' && references().length) {
+          <div class="relation-graph">
+            <strong>{{selected()!.id}}</strong>
+            <div>@for (target of references(); track $index) {
+              <a [routerLink]="path(target)"><small>{{titleOf(target.view)}}</small>{{target.id}}</a>
+            }</div>
+          </div>
+        } @else if (details().length) {
+          <table class="connections" [attr.aria-label]="tab()+' details'">
+            <thead><tr>@for (key of headings(); track key) {<th>{{key}}</th>}</tr></thead>
+            <tbody>
+              @for (d of details(); track $index) {
+                <tr [class.linked]="d.target" (dblclick)="d.target && go(d.target)">
+                  @for (key of headings(); track key) {
+                    <td>
+                      @if (key === linkField(d) && d.target; as target) {
+                        <a [routerLink]="path(target)" [title]="'Open '+titleOf(target.view)+' · '+target.id">
+                          {{d.fields[key] || target.id}} <span>↗</span>
+                        </a>
+                      } @else { {{d.fields[key] || '—'}} }
+                    </td>
+                  }
+                </tr>
+              }
+            </tbody>
+          </table>
+        } @else if (tab() === 'Results') {
+          <div class="empty"><strong>No results available</strong><span>This demo displays the analysis setup. No calculation has been run.</span></div>
+        } @else { <div class="empty">No {{tab()}} entries for {{selected()!.id}}.</div> }
+      </div>
+    </section>
+    <footer><span aria-live="polite">{{shown().length}} of {{rows().length}} records</span>
+      <span>{{tagged()}} tagged</span><span class="session">Demo data · Changes last until reload</span>
+    </footer>
+  </div>
+</section>
+<dialog #properties>
+  @if (selected(); as r) {
+    <div><h2>{{view().title}}</h2><button aria-label="Close record" (click)="properties.close()">×</button></div>
+    <dl>@for (c of view().columns; track c) {<dt>{{c}}</dt><dd>{{r.fields[c] || '—'}}</dd>}</dl>
+  }
+</dialog>
+@if (editEvent(); as be) {
+  <app-basic-event-record-dialog [event]="be" (save)="save($event)" (close)="editEvent.set(null)" />
+}
+@if (editingSettings()) {
+  <app-relations-editor [mux]="view().id === 'mux-sets'" [initial]="selected()?.id ?? ''"
+    [events]="eventIds()" (done)="finishSettings($event)" />
+}

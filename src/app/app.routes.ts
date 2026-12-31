@@ -45,24 +45,16 @@ export const routes: Routes = [
     path: 'model-builder/:domain',
     loadComponent: () => import('./features/model-builder/model-builder.component').then((m) => m.ModelBuilderComponent)
   },
+  { path: 'data', pathMatch: 'full', redirectTo: 'data/basic-events' },
   {
-    path: 'data/basic-events',
-    loadComponent: () =>
-      import('./features/placeholder/feature-placeholder.component').then((m) => m.FeaturePlaceholderComponent),
-    data: {
-      title: 'Reliability Data Workspace',
-      description: 'Basic Event models 1–7, parameters q/r/f/TR/TI/TF/TM, uncertainty distributions, CCF, MUX, conditional probability, systems, components and attributes.'
-    }
+    path: 'data/:view/:record',
+    loadComponent: () => import('./features/data/model-data.component').then(m => m.ModelDataComponent)
   },
   {
-    path: 'analysis/cases',
-    loadComponent: () =>
-      import('./features/placeholder/feature-placeholder.component').then((m) => m.FeaturePlaceholderComponent),
-    data: {
-      title: 'Analysis Cases',
-      description: 'Fault Tree, Sequence and Consequence analysis cases with specifications, settings, BC Sets and run history.'
-    }
+    path: 'data/:view',
+    loadComponent: () => import('./features/data/model-data.component').then(m => m.ModelDataComponent)
   },
+  { path: 'analysis/cases', redirectTo: 'data/ft-analysis-cases' },
   {
     path: 'analysis/mcs-bdd',
     loadComponent: () =>
@@ -81,15 +73,7 @@ export const routes: Routes = [
       description: 'Basic Event, Grace Delay Event, Deterministic Failure Event, Sequence MTTR, Grace Delay Time, Deterministic Failure Time and Assign References.'
     }
   },
-  {
-    path: 'results',
-    loadComponent: () =>
-      import('./features/placeholder/feature-placeholder.component').then((m) => m.FeaturePlaceholderComponent),
-    data: {
-      title: 'Analysis Results',
-      description: 'Summary, MCS, Modified MCS, Basic Event, CCF Group, importance, uncertainty and time-dependent results.'
-    }
-  },
+  { path: 'results', redirectTo: '/data/ft-analysis-cases?tab=Results' },
   {
     path: 'tools/integrity',
     loadComponent: () =>
