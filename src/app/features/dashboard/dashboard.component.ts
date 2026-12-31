@@ -1,61 +1,83 @@
-import { Component } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { ProjectData } from '../data/project-data.service';
+import { dataPath, records } from '../data/project-records';
+import { views } from '../data/project-catalog';
 
 @Component({
-  selector: 'app-dashboard',
-  standalone: true,
-  imports: [RouterLink],
+  selector: 'app-dashboard', standalone: true, imports: [RouterLink],
   template: `
-    <section class="dashboard">
-      <div class="intro">
-        <div class="eyebrow">Frontend vertical slice · Phase 1/2</div>
-        <h1>NextPSA Cloud PRA Workbench</h1>
-        <p>RiskSpectrum-grounded model semantics with a modern Angular + GoJS web interface.</p>
-        <a routerLink="/model/fault-tree/PTR-LOPC">Open Fault Tree Workspace →</a>
-      </div>
-
-      <div class="metrics">
-        <article><span>Fault Trees</span><strong>4</strong><small>mock project</small></article>
-        <article><span>Basic Events</span><strong>50</strong><small>frontend target fixture</small></article>
-        <article><span>Analysis Cases</span><strong>5</strong><small>planned</small></article>
-        <article><span>Validation</span><strong>3</strong><small>demo issues</small></article>
-      </div>
-
-      <div class="phase-grid">
-        <article>
-          <span class="status done">Implemented</span>
-          <h2>Application Shell</h2>
-          <p>Modern engineering navigation, workspace routing and dense desktop-first design tokens.</p>
-        </article>
-        <article>
-          <span class="status done">Implemented</span>
-          <h2>GoJS Fault Tree</h2>
-          <p>PSA node categories, tree layout, palette, selection, double-click and record dialogs.</p>
-        </article>
-        <article>
-          <span class="status next">Next</span>
-          <h2>Event Tree GoJS</h2>
-          <p>Initiating events, function-event columns, success/failure branches, BC Sets and sequences.</p>
-        </article>
-      </div>
-    </section>
+    <main>
+      <header>
+        <div><small>Project overview</small><h1>NPP Example Project</h1></div>
+        <a class="open" routerLink="/data/basic-events">Browse model data →</a>
+      </header>
+      <section class="workspaces">
+        @for (group of workspaces; track group.id) {
+          <article>
+            <h2>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round">
+                @if (group.id === 'fault-tree') {
+                  <path d="M7 2h10v6H7zM12 8v5M5 16v-3h14v3"/><circle cx="5" cy="19" r="3"/><circle cx="19" cy="19" r="3"/>
+                } @else {<path d="M1 4h22M6 4v16h17M14 4v8h9"/>}
+              </svg>
+              {{group.name}}<b>{{group.trees.length}}</b>
+            </h2>
+            @for (tree of group.trees; track tree.id) {
+              <a [routerLink]="path(tree)">
+                <strong>{{tree.id}}</strong><span>{{tree.fields['Description']}}</span><i>↗</i>
+              </a>
+            }
+          </article>
+        }
+      </section>
+      <h2 class="section-title">Model data</h2>
+      <section class="data">
+        @for (group of shortcuts; track group.name) {
+          <article>
+            <h2>{{group.name}}</h2>
+            @for (link of group.views; track link.id) {
+              <a [routerLink]="['/data',link.id]">{{link.title}}<b>{{index.get(link.id)?.size ?? 0}}</b></a>
+            }
+          </article>
+        }
+      </section>
+      <p>Demo project · Changes are kept in memory until you reload the page.</p>
+    </main>
   `,
   styles: [`
-    .dashboard { padding: 26px; max-width: 1300px; margin: 0 auto; }
-    .intro { padding: 28px; background: linear-gradient(135deg, #ffffff, #edf5ff); border: 1px solid var(--nps-border); border-radius: 16px; }
-    .eyebrow { color: var(--nps-blue); font-size: 10px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
-    h1 { margin: 8px 0 8px; font-size: 28px; }
-    p { color: var(--nps-text-muted); font-size: 12px; line-height: 1.6; }
-    a { display: inline-block; margin-top: 10px; color: var(--nps-blue); font-weight: 700; font-size: 12px; text-decoration: none; }
-    .metrics { margin-top: 16px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-    .metrics article, .phase-grid article { background: #fff; border: 1px solid var(--nps-border); border-radius: 12px; padding: 16px; }
-    .metrics span, .metrics small { display: block; color: var(--nps-text-muted); font-size: 10px; }
-    .metrics strong { display: block; margin: 5px 0; font-size: 26px; }
-    .phase-grid { margin-top: 16px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-    .phase-grid h2 { font-size: 14px; margin: 10px 0 3px; }
-    .status { display: inline-block; padding: 4px 7px; border-radius: 999px; font-size: 9px; font-weight: 800; }
-    .status.done { color: #15803d; background: #ecfdf3; }
-    .status.next { color: #1d4ed8; background: #eff6ff; }
+    main {max-width:1450px;margin:auto;padding:clamp(14px,2.4vw,36px);color:#152f4c}
+    header,h2,a {display:flex;align-items:center;gap:12px}
+    header {justify-content:space-between;margin-bottom:22px;flex-wrap:wrap}
+    small,p {color:#58718b;font-size:12px}
+    h1 {margin:5px 0 0;font-size:25px;letter-spacing:-.7px}
+    section {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+    .data {grid-template-columns:repeat(3,minmax(0,1fr))}
+    article {background:white;border:1px solid #d6e1ed;border-radius:10px;overflow:hidden}
+    h2 {margin:0;font-size:14px;letter-spacing:-.2px;padding:17px}
+    .section-title {font-size:17px;padding:25px 0 12px}
+    svg {width:23px;height:23px;color:#245fc9}
+    a {color:inherit;text-decoration:none;padding:13px 17px;border-top:1px solid #e8eef4;font-weight:500}
+    a:hover {color:#174fba;background:#f1f7ff}
+    .open {color:white;background:#235ad1;border-radius:7px;padding:11px 15px}
+    .open:hover {background:#1643a9}
+    b,i {margin-left:auto;font-style:normal}
+    b {padding:2px 6px;background:#edf3fb;color:#46617d;border-radius:4px;font-size:11px}
+    a span {color:#536b83;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    strong {min-width:88px;color:#1b54bb}
+    p {margin-top:22px}
+    @media(max-width:1150px) {.workspaces span {display:block;white-space:normal}}
+    @media(max-width:1050px) {.data {grid-template-columns:repeat(2,minmax(0,1fr))}}
+    @media(max-width:700px) {section,.data {grid-template-columns:1fr}}
   `]
 })
-export class DashboardComponent {}
+export class DashboardComponent {
+  readonly index = inject(ProjectData).snapshot();
+  readonly path = dataPath;
+  readonly workspaces = [
+    { id: 'fault-tree', name: 'Fault Tree Workspace', trees: records(this.index, 'fault-tree') },
+    { id: 'event-tree', name: 'Event Tree Workspace', trees: records(this.index, 'event-tree') }
+  ];
+  readonly shortcuts = ['Event Tree', 'Event', 'Common Cause Failure', 'Parameter', 'Attributes & Groups', 'Analysis Case']
+    .map(name => ({ name, views: views.filter(v => v.group === name).slice(0, 4) }));
+}

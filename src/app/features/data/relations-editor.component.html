@@ -1,0 +1,52 @@
+<dialog #modal (cancel)="done.emit(null)" aria-labelledby="editor-heading">
+  <header><h2 id="editor-heading">{{mux ? 'MUX Set Editor' : 'BE-BE Relation Editor'}}</h2>
+    <button aria-label="Close" (click)="done.emit(null)">×</button></header>
+  <div class="columns">
+    <section>
+      <h3>{{mux ? 'MUX Sets' : 'BE-BE Events'}}</h3>
+      <div class="list">
+        @for (id of ids; track id) {<button [attr.aria-pressed]="id === active" (click)="select(id)">{{id}}</button>}
+        @empty {<p>{{mux ? 'Enter a new set ID below.' : 'Choose a basic event below.'}}</p>}
+      </div>
+      @if (mux) {
+        <input #setId placeholder="New set ID" aria-label="New set ID" maxlength="64" (keydown.enter)="add(setId.value);setId.value=''">
+        <button (click)="add(setId.value);setId.value=''">+ Add MUX set</button>
+      } @else {
+        <select #target aria-label="Target event">
+          @for (id of events; track id) {<option [disabled]="ids.includes(id)">{{id}}</option>}
+        </select>
+        <button (click)="add(target.value)">+ Add BE-BE event</button>
+      }
+      <button class="delete" [disabled]="!active" (click)="remove()">{{mux ? 'Delete MUX set' : 'Delete relation'}}</button>
+    </section>
+    <section>
+      <h3>{{mux ? 'MUX Events' : 'Formula'}}</h3>
+      @if (mux) {
+        <div class="list">
+          @for (id of members; track id) {<button [attr.aria-label]="'Remove '+id" (click)="drop(id)">{{id}}<b>−</b></button>}
+          @empty {<p>Add events from the list on the right.</p>}
+        </div>
+      } @else {
+        <textarea aria-label="Formula" #field [value]="formula" [disabled]="!active" (input)="write(field.value)" placeholder="Choose events and operators"></textarea>
+        <div class="keys">
+          @for (key of keys; track key) {<button (click)="enter(key)" [disabled]="!active">{{key}}</button>}
+        </div>
+        <button [disabled]="!active" (click)="write('')">Clear formula</button>
+      }
+    </section>
+    <section>
+      <h3>Basic Events</h3>
+      <input type="search" aria-label="Search events" placeholder="Search events…" #search [value]="filter" (input)="filter=search.value">
+      <div class="list">
+        @for (id of available; track id) {
+          <button [attr.aria-label]="'Add '+id" [disabled]="!active" (click)="append(id)">{{id}}<b>+</b></button>
+        } @empty {<p>No matching events</p>}
+      </div>
+    </section>
+  </div>
+  <footer>
+    @if (error) {<span role="alert">{{error}}</span>}
+    @else {<small>Session only · No calculations</small>}
+    <button (click)="done.emit(null)">Cancel</button><button class="save" (click)="save()">Save</button>
+  </footer>
+</dialog>

@@ -1,6 +1,6 @@
 # RiskSpectrum → NextPSA traceability
 
-This document is the implementation crosswalk for the first frontend vertical slice.
+This document is the implementation crosswalk for the frontend.
 
 | RiskSpectrum source concept | NextPSA implementation | Status |
 |---|---|---|
@@ -10,9 +10,14 @@ This document is the implementation crosswalk for the first frontend vertical sl
 | Gate record and input relationships | Gate record dialog | Implemented |
 | Basic Event record | Basic Event dialog | Implemented |
 | Reliability models 1–7 | `ReliabilityModelType` domain model | Modelled; detailed per-model editor follows |
-| Parameters q, r, f, TR, TI, TF, TM | `ReliabilityParameterRef` | Modelled |
-| Event Tree / Initiating Event / Function Event / Branch Point / BC Set / Sequence / Consequence | Routes + feature boundary | Planned Phase 5 |
-| MCS, uncertainty, importance/sensitivity, time dependent | Analysis/results route boundaries | Planned |
+| Project Explorer | `ProjectExplorerComponent` | Searchable navigation, direct links and record details |
+| Parameters q, r, f, TR, TI, TF, TM and CCF factors | Parameter views and reverse references | 17 table views |
+| Common cause failure | Group, event, gate and CCF fault tree | Linked demo views with a diagram |
+| Attributes, systems, components, groups, procedures and failure modes | Attributes & Groups | Six table views |
+| MUX Sets and BE-BE Relations | `RelationsEditorComponent` | Session editing and input checks |
+| Memos and users | Project Explorer | Demo records with no authentication |
+| Event Tree / Initiating Event / Function Event / Branch Point / BC Set / Sequence / Consequence | GoJS editor and linked event data | Interactive views |
+| MCS, uncertainty, importance/sensitivity, time dependent | Analysis cases and specification views | Configuration preview with empty result fields |
 | MCS BDD: MCS Limit, Q Limit, FV Limit, Max nodes | Analysis feature boundary | Planned |
 | I&AB six tabs and Assign References | Analysis feature boundary | Planned |
 | RSA main records SYS/FTR/GAT/BEV/HEV/PAR/ATT/CCG/MEM; GIN/EXC relations | Tools/RSA feature boundary | Planned |

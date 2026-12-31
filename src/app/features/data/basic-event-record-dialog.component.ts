@@ -94,13 +94,18 @@ type BasicEventTab = 'main' | 'reliability' | 'uncertainty' | 'ccf' | 'condition
             </div>
 
             <div *ngSwitchCase="'conditional'" class="empty-state">No conditional probability configured.</div>
-            <div *ngSwitchCase="'mux'" class="empty-state">No MUX set configured.</div>
+            <div *ngSwitchCase="'mux'" class="tag-list">
+              <span *ngFor="let set of current.muxSetIds">{{ set }}</span>
+              <span *ngIf="!current.muxSetIds.length">No MUX set configured.</span>
+            </div>
 
             <div *ngSwitchCase="'attributes'" class="tag-list">
               <span *ngFor="let attribute of current.attributes">{{ attribute }}</span>
             </div>
 
-            <div *ngSwitchCase="'memo'" class="empty-state">{{ current.memo || 'No memo.' }}</div>
+            <label *ngSwitchCase="'memo'">Memo
+              <textarea rows="7" style="width:100%" [(ngModel)]="current.memo"></textarea>
+            </label>
 
             <div *ngSwitchCase="'history'" class="timeline">
               <strong>v{{ current.audit.version }}</strong>

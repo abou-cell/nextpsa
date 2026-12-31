@@ -1,0 +1,61 @@
+<header>
+  <h2>Project Explorer</h2>
+  <button type="button" aria-label="Expand all" title="Expand all" (click)="expandAll()">
+    <svg viewBox="0 0 20 20"><path d="M5 7l5-5 5 5M5 13l5 5 5-5"/></svg>
+  </button>
+  <button type="button" aria-label="Collapse all" title="Collapse all" (click)="collapseAll()">
+    <svg viewBox="0 0 20 20"><path d="M5 3l5 5 5-5M5 17l5-5 5 5"/></svg>
+  </button>
+</header>
+<label class="finder">
+  <svg viewBox="0 0 20 20"><circle cx="8" cy="8" r="5.8"/><path d="M12.5 12.5L18 18"/></svg>
+  <input #filter type="search" aria-label="Find a view or record" placeholder="Find a view or record"
+    [value]="query()" (input)="query.set(filter.value)" (keydown.escape)="query.set('')" (keydown.enter)="firstMatch()">
+</label>
+<nav #tree aria-label="Project Explorer">
+  @if (query().trim()) {
+    @if (matches().views.length) { <h3>Views</h3> }
+    @for (page of matches().views; track page.id) {
+      <a [routerLink]="page.path" (click)="query.set('')">{{page.title}}</a>
+    }
+    @if (matches().records.length) { <h3>Records</h3> }
+    @for (hit of matches().records; track hit.id) {
+      <a class="hit" [routerLink]="hit.path" (click)="query.set('')">{{hit.title}}<small>{{hit.type}}</small></a>
+    } @empty {
+      @if (!matches().views.length) { <p>No matching views or records.</p> }
+    }
+  } @else {
+    <ng-container *ngTemplateOutlet="branch; context: {$implicit: entries()}"></ng-container>
+  }
+</nav>
+<ng-template #branch let-items>
+  @for (item of items; track item.id) {
+    @if (item.children) {
+      <button type="button" class="folder" [attr.aria-expanded]="expanded().has(item.id)" (click)="toggle(item.id)">
+        <svg class="chevron" viewBox="0 0 20 20"><path d="M7 4l6 6-6 6"/></svg>
+        <svg class="folder-icon" viewBox="0 0 20 20"><path d="M2 5q0-2 2-2h4l2 2h6q2 0 2 2v8q0 2-2 2H4q-2 0-2-2Z M2 8h16"/></svg>
+        {{item.title}}
+      </button>
+      @if (expanded().has(item.id)) {
+        <div class="children"><ng-container *ngTemplateOutlet="branch; context: {$implicit: item.children}"></ng-container></div>
+      }
+    } @else {
+      <a [routerLink]="item.path" [class.active]="active() === item.id"
+        [attr.aria-current]="active() === item.id ? 'page' : null" (dblclick)="openWorkspace($event, item)">
+        <svg viewBox="0 0 20 20" aria-hidden="true">
+          @switch (item.id) {
+            @case ('fault-tree') { <path d="M6 2h8v5H6zM10 7v4M4 14v-3h12v3"/><circle cx="4" cy="16" r="2"/><circle cx="16" cy="16" r="2"/> }
+            @case ('event-tree') { <path d="M2 5h16M6 5v11h12M12 5v5h6"/> }
+            @case ('basic-events') { <circle cx="10" cy="10" r="7"/> }
+            @case ('gates') { <path d="M3 17Q4 7 10 3Q16 7 17 17Q10 14 3 17Z"/> }
+            @case ('house-events') { <path d="M3 17V8L10 3L17 8V17Z"/> }
+            @case ('users') { <circle cx="10" cy="6" r="3.5"/><path d="M3 18q0-7 7-7t7 7"/> }
+            @default { <rect x="2.5" y="3" width="15" height="14" rx="2"/><path d="M3 8h14M3 12.5h14M8 8v9"/> }
+          }
+        </svg>
+        <span>{{item.title}}</span>
+      </a>
+    }
+  }
+</ng-template>
+<footer><span></span> Demo model · In memory</footer>
