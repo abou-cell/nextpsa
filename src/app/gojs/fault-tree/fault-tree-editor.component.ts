@@ -1280,34 +1280,36 @@ export class FaultTreeEditorComponent implements AfterViewInit, OnChanges, OnDes
 
     const gateArtwork = (gateType: GateType) => {
       const kofn = isKofNGate(gateType);
-
-      // The OR/NOR/XOR lower boundary is concave: at X=50% the visible curve
-      // sits a few pixels above the artwork-box bottom. Place OUT on that real
-      // visible boundary instead of on the container bottom.
-      const outputAlignment = kofn
-        // K/N uses an explicit visible rectangle starting at the top of a
-        // slightly taller panel. Put OUT on the rectangle's real lower edge,
-        // not on the panel bottom.
-        ? new go.Spot(0.5, 0, 0, 20.8)
-        : (gateType === 'OR' || gateType === 'NOR' || gateType === 'XOR')
-          ? new go.Spot(0.5, 0.925)
-          : go.Spot.Bottom;
+      const xor = gateType === 'XOR';
+      const bodyWidth = 32;
+      const bodyHeight = 27;
+      const strokeWidth = 1.25;
+      let outputAlignment = go.Spot.Bottom;
+      if (kofn) {
+        outputAlignment = new go.Spot(0.5, 0, 0, 20.8);
+      } else if (xor) {
+        // The midpoint of the XOR base is (16, 20) on a path spanning y=4..24.
+        outputAlignment = new go.Spot(0.5, 0, 0, 0.8 * bodyHeight + strokeWidth / 2);
+      } else if (gateType === 'OR' || gateType === 'NOR') {
+        outputAlignment = new go.Spot(0.5, 0.925);
+      }
 
       return $(go.Panel, 'Spot',
         {
-          width: 40,
+          width: xor ? bodyWidth + strokeWidth : 40,
           // K/N gets 2 px of internal safety height so the 1.1 px outline is
           // never clipped. The visible rectangle itself still starts directly
           // below the record box, so no top blank band is reintroduced.
           height: kofn ? 22 : 34
         },
         $(go.Shape, {
-            width: 32,
-            height: 27,
+            width: bodyWidth,
+            height: bodyHeight,
             stretch: go.Stretch.Fill,
             fill: '#ffffff',
             stroke: '#111111',
-            strokeWidth: 1.25,
+            strokeWidth,
+            strokeJoin: xor ? 'round' : 'miter',
             alignment: new go.Spot(0.5, 0.62),
             visible: !kofn,
             geometryString: gateGeometry(gateType)

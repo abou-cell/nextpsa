@@ -1,6 +1,6 @@
 import { Component, EventEmitter, Input, Output } from '@angular/core';
 import type { FaultTreeNodeData } from '../../core/models/psa.models';
-import { gateCaption, hasOutputNegationBubble } from './fault-tree-symbols';
+import { gateCaption, hasOutputNegationBubble, XOR_PATH } from './fault-tree-symbols';
 
 interface PaletteItem {
   label: string;
@@ -15,8 +15,7 @@ export interface PaletteDrop {
   clientY: number;
 }
 
-// Draw at toolbar size. Leave room above inverted gates and below XOR for
-// features that merge into the outline when an entire diagram node is scaled.
+// Draw at toolbar size and leave room for the bubbles above inverted gates.
 const symbols: readonly PaletteItem[] = [
   {
     label: 'AND', path: 'M5 24V14Q5 4 15 4H17Q27 4 27 14V24Z',
@@ -35,7 +34,7 @@ const symbols: readonly PaletteItem[] = [
     node: { key: 'palette-nor', category: 'GATE', id: 'NOR (NOT OR)', description: 'Negated OR', gateType: 'NOR', state: 'NORMAL', recordType: 'GAT' }
   },
   {
-    label: 'XOR', path: 'M5 21Q8 10 16 4Q24 10 27 21Q16 16 5 21Z M4 25Q16 19.5 28 25',
+    label: 'XOR', path: XOR_PATH,
     node: { key: 'palette-xor', category: 'GATE', id: 'XOR gate', description: 'Exactly one input TRUE', gateType: 'XOR', state: 'NORMAL', recordType: 'GAT' }
   },
   {
