@@ -10,7 +10,9 @@ import { views } from '../data/project-catalog';
     <main>
       <header>
         <div><small>Project overview</small><h1>NPP Example Project</h1></div>
-        <a class="open" routerLink="/data/basic-events">Browse model data →</a>
+        <a class="open" routerLink="/data/basic-events">Browse model data
+          <svg class="arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h12M9 3l5 5-5 5"/></svg>
+        </a>
       </header>
       <section class="workspaces">
         @for (group of workspaces; track group.id) {
@@ -25,7 +27,8 @@ import { views } from '../data/project-catalog';
             </h2>
             @for (tree of group.trees; track tree.id) {
               <a [routerLink]="path(tree)">
-                <strong>{{tree.id}}</strong><span>{{tree.fields['Description']}}</span><i>↗</i>
+                <strong>{{tree.id}}</strong><span>{{tree.fields['Description']}}</span>
+                <svg class="arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13 13 3M5 3h8v8"/></svg>
               </a>
             }
           </article>
@@ -61,7 +64,8 @@ import { views } from '../data/project-catalog';
     a:hover {color:#174fba;background:#f1f7ff}
     .open {color:white;background:#235ad1;border-radius:7px;padding:11px 15px}
     .open:hover {background:#1643a9}
-    b,i {margin-left:auto;font-style:normal}
+    b,.arrow {margin-left:auto}
+    .arrow {width:14px;height:14px;flex:none;color:inherit;fill:none;stroke:currentColor;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round}
     b {padding:2px 6px;background:#edf3fb;color:#46617d;border-radius:4px;font-size:11px}
     a span {color:#536b83;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     strong {min-width:88px;color:#1b54bb}
