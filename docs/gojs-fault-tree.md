@@ -34,9 +34,10 @@ stays selected for repeated insertions. Dragging a symbol onto the canvas
 uses the full GoJS record bounds for snapping, even at a different zoom.
 Press Escape during a drag or release outside the canvas to cancel it.
 
-The palette draws symbols at their display size so inversion bubbles, the
-second XOR arc and the voting threshold stay legible. The diagram continues
-to use its own GoJS templates for the inserted records.
+The palette draws symbols at their display size so inversion bubbles and
+the voting threshold stay legible. The XOR button and GoJS gate share one
+outline with two inner diagonals and a single concave base. The outgoing
+branch starts at the midpoint of that base.
 
 ## Transactions
 

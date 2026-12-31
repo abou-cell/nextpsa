@@ -104,7 +104,7 @@ Current NextPSA implementation:
 - Use vector GoJS `Shape` / `Geometry`; no raster gate icons.
 - Use `Orthogonal` links with no arrowheads.
 - Keep the grid hidden by default for RiskSpectrum visual fidelity.
-- Match the diagram silhouettes in the horizontal SVG palette. At toolbar size, keep the negation bubbles and second XOR arc distinct.
+- Match the diagram silhouettes in the horizontal SVG palette. Keep the negation bubbles distinct and draw XOR with two inner diagonals meeting at the upper tip.
 
 
 ## Fixed branch rail geometry

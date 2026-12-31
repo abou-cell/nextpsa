@@ -8,7 +8,7 @@ export const FT_BRANCH_LINE = { stroke: ink, strokeWidth: 1.05 };
 /**
  * Vector equivalents of the RiskSpectrum fault-tree symbol family.
  *
- * All gate geometries are centered and symmetric inside a 56 x 36 artwork box.
+ * The editor scales each symmetric path to the gate's display size.
  * The GoJS editor renders connection ports separately, so the geometry itself
  * remains dedicated to the RiskSpectrum visual convention.
  */
@@ -18,9 +18,11 @@ const AND_GEOMETRY =
 const OR_GEOMETRY =
   'F M6 34 Q12 18 28 8 Q44 18 50 34 Q28 28 6 34 Z';
 
-const XOR_GEOMETRY =
-  'F M10 34 Q16 18 28 8 Q40 18 46 34 Q28 28 10 34 Z ' +
-  'M5 34 Q28 25 51 34';
+// The palette and diagram share the same outline. Keep the two inner edges
+// separate so a color tag never fills the gap under the concave base.
+export const XOR_PATH =
+  'M4 24 C4 13 8 6 16 4 C24 6 28 13 28 24 Q16 16 4 24 Z ' +
+  'M4 24 L16 4 M16 4 L28 24';
 
 export function gateGeometry(type: GateType | undefined): string {
   switch (type) {
@@ -31,7 +33,7 @@ export function gateGeometry(type: GateType | undefined): string {
     case 'NOR':
       return OR_GEOMETRY;
     case 'XOR':
-      return XOR_GEOMETRY;
+      return 'F ' + XOR_PATH;
     default:
       return OR_GEOMETRY;
   }
